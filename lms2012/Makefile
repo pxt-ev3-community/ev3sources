@@ -1,4 +1,4 @@
-# Portable Makefile for LEGO MINDSTORMS EV3 Firmware 1.09D (ARMv5 / AM1808)
+# Portable Makefile for LEGO MINDSTORMS EV3 Firmware 1.10X1 (Extended / ARMv5 AM1808)
 # Uses Sourcery G++ Lite 2009q1-203 (arm-none-linux-gnueabi-gcc 4.3.3, glibc 2.8)
 
 CROSS_COMPILE ?= arm-none-linux-gnueabi-
@@ -11,8 +11,6 @@ SYSROOT_LIB   := $(BUILD_DIR)/sysroot/lib
 OUT_ROOT      := lms2012/Linux_AM1808
 OUT_SYS       := $(OUT_ROOT)/sys
 OUT_LIB       := $(OUT_SYS)/lib
-FW_NAME       ?= LME-EV3_Firmware_1.09D.bin
-FW_OUT        := open_first/$(FW_NAME)
 
 COMMON_INC := \
 	-Ilms2012/source \
@@ -27,6 +25,7 @@ COMMON_INC := \
 
 CFLAGS_LIB := $(COMMON_INC) -O0 -fPIC -Wall -fmessage-length=0
 CFLAGS_VM  := $(COMMON_INC) -O0 -Wall -fmessage-length=0
+CFLAGS_UF2 := -Os -Wall -Wextra
 
 LIBS_ALL := \
 	$(OUT_LIB)/libc_input.so \
@@ -36,18 +35,21 @@ LIBS_ALL := \
 	$(OUT_LIB)/libc_ui.so \
 	$(OUT_LIB)/libc_com.so
 
-VM_BIN := $(OUT_SYS)/lms2012
+VM_BIN   := $(OUT_SYS)/lms2012
+UF2D_BIN := $(OUT_SYS)/uf2d
+FW_NAME  ?= LME-EV3_Firmware_1.10X1.bin
+FW_OUT   := open_first/$(FW_NAME)
 
-.PHONY: all libs vm sysroot firmware clean
+.PHONY: all libs vm uf2d sysroot firmware clean
 
-all: sysroot libs vm
-	@echo "=== EV3 1.09D userspace build complete ==="
+all: sysroot libs vm uf2d
+	@echo "=== EV3 1.10X1 userspace build complete ==="
 
 # Extract target ARM shared libraries (libbluetooth, libdbus-1, libusb-1.0)
 # directly from LEGO's official rootfs archive for exact ABI linking
 sysroot: $(SYSROOT_LIB)/.stamp
 
-$(SYSROOT_LIB)/.stamp: open_first/lmsfs_telnet_password.tar.bz2
+$(SYSROOT_LIB)/.stamp: open_first/lmsfs_without_telnet.tar.bz2
 	@mkdir -p $(SYSROOT_LIB)
 	tar -xjf $< -C $(BUILD_DIR)/sysroot \
 		usr/lib/libbluetooth.so.3.10.1 usr/lib/libbluetooth.so.3 \
@@ -117,20 +119,32 @@ $(VM_BIN): $(VM_SRCS) $(LIBS_ALL) | sysroot
 		-lc_sound -lc_output -lc_ui -lc_com -lc_input -lc_memory
 	cp $(OUT_ROOT)/lms2012 $@
 
-# Pack complete flashable 16MB EV3 1.09D firmware image (open_first/LME-EV3_Firmware_1.09D.bin)
+uf2d: $(UF2D_BIN)
+
+$(UF2D_BIN): uf2d/source/main.c uf2d/source/fat.c uf2d/source/uf2d.h
+	@mkdir -p $(OUT_SYS)
+	$(CC) $(CFLAGS_UF2) -o $@ uf2d/source/main.c uf2d/source/fat.c
+	$(STRIP) $@
+
+# Pack complete flashable 16MB EV3 1.10X1 firmware image (open_first/LME-EV3_Firmware_1.10X1.bin)
 firmware: all
-	@echo "=== Building EV3 1.09D cramfs rootfs and 16MB firmware image ==="
+	@echo "=== Building EV3 1.10X1 cramfs rootfs and 16MB firmware image ==="
 	@rm -rf $(BUILD_DIR)/fs $(BUILD_DIR)/ud
 	@mkdir -p $(BUILD_DIR)/fs $(BUILD_DIR)/ud
-	tar -xjf open_first/lmsfs_telnet_password.tar.bz2 -C $(BUILD_DIR)/fs
+	tar -xjf open_first/lmsfs_without_telnet.tar.bz2 -C $(BUILD_DIR)/fs
 	cp -a $(OUT_ROOT)/. $(BUILD_DIR)/fs/home/root/lms2012/
-	cp open_first/fstab $(BUILD_DIR)/fs/etc/fstab
-	echo "EV3" > $(BUILD_DIR)/fs/etc/hostname
+	cp open_first/rootfs_overlay/etc/fstab $(BUILD_DIR)/fs/etc/fstab
+	cp open_first/rootfs_overlay/etc/hostname $(BUILD_DIR)/fs/etc/hostname
+	cp open_first/rootfs_overlay/etc/init.d/ev3init.sh $(BUILD_DIR)/fs/etc/init.d/ev3init.sh
+	chmod 755 $(BUILD_DIR)/fs/etc/init.d/ev3init.sh
+	rm -f $(BUILD_DIR)/fs/lib/modules/2.6.33-rc4/kernel/drivers/net/wireless/edimax01.ko
+	cp open_first/rootfs_overlay/lib/modules/2.6.33-rc4/kernel/drivers/net/wireless/rtl8192cu.ko \
+		$(BUILD_DIR)/fs/lib/modules/2.6.33-rc4/kernel/drivers/net/wireless/rtl8192cu.ko
 	mkdir -p $(BUILD_DIR)/fs/media/card $(BUILD_DIR)/fs/media/usb
 	mv $(BUILD_DIR)/fs/home/root/lms2012/apps $(BUILD_DIR)/ud/
 	mv $(BUILD_DIR)/fs/home/root/lms2012/prjs $(BUILD_DIR)/ud/
 	mv $(BUILD_DIR)/fs/home/root/lms2012/sys/settings $(BUILD_DIR)/ud/
-	mkdir -p $(BUILD_DIR)/ud/bluetooth
+	mkdir -p $(BUILD_DIR)/ud/bluetooth $(BUILD_DIR)/ud/prjs/BrkDL_SAVE
 	ln -s /mnt/ramdisk/apps/ $(BUILD_DIR)/fs/home/root/lms2012/apps
 	ln -s /mnt/ramdisk/prjs/ $(BUILD_DIR)/fs/home/root/lms2012/prjs
 	ln -s /mnt/ramdisk/settings/ $(BUILD_DIR)/fs/home/root/lms2012/sys/settings
@@ -145,6 +159,7 @@ firmware: all
 		$(BUILD_DIR)/fs/home/root/lms2012/sys/lib/dummy
 	sed -i 's/\#\//\//g' $(BUILD_DIR)/fs/home/root/lms2012/sys/exit
 	chmod 755 $(BUILD_DIR)/fs/home/root/lms2012 \
+		$(BUILD_DIR)/fs/home/root/lms2012/sys/uf2d \
 		$(BUILD_DIR)/fs/home/root/lms2012/sys/init \
 		$(BUILD_DIR)/fs/home/root/lms2012/sys/lms2012
 	(cd $(BUILD_DIR)/ud && tar -zcf ../fs/etc/def_sett.tgz .)

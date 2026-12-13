@@ -766,6 +766,9 @@ RESULT    cUiInit(void)
 #endif
   }
 
+#ifdef EXTENDEDREV
+  snprintf(UiInstance.FwVers,FWVERS_SIZE,"V%4.2f%c%d",VERS,SPECIALVERS,EXTENDEDREV);
+#else
   if (SPECIALVERS < '0')
   {
     snprintf(UiInstance.FwVers,FWVERS_SIZE,"V%4.2f",VERS);
@@ -774,6 +777,7 @@ RESULT    cUiInit(void)
   {
     snprintf(UiInstance.FwVers,FWVERS_SIZE,"V%4.2f%c",VERS,SPECIALVERS);
   }
+#endif
 
 
   snprintf(Buffer,32,"%s %s",__DATE__,__TIME__);
@@ -7033,7 +7037,11 @@ void      cUiRead(void)
 
     case GET_VERSION :
     {
+#ifdef EXTENDEDREV
+      snprintf((char*)UiInstance.ImageBuffer,IMAGEBUFFER_SIZE,"%s V%4.2f%c%d(%s %s)",PROJECT,VERS,SPECIALVERS,EXTENDEDREV,__DATE__,__TIME__);
+#else
       snprintf((char*)UiInstance.ImageBuffer,IMAGEBUFFER_SIZE,"%s V%4.2f%c(%s %s)",PROJECT,VERS,SPECIALVERS,__DATE__,__TIME__);
+#endif
       Lng           = *(DATA8*)PrimParPointer();
       pDestination  =  (DATA8*)PrimParPointer();
       pSource       =  (DATA8*)UiInstance.ImageBuffer;
