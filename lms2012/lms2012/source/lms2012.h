@@ -252,11 +252,12 @@ char      *HwId = "03";
  */
 
 #define   PROJECT                       "LMS2012"
-#define   VERS                          1.09
+#define   VERS                          1.10
 
 //#define   RETAILVERS                                  //!< Retail version
 //#define   EDUCATIONVERS                               //!< Education version
-#define   DEVELOPERVERS                               //!< Developer version (telnet with password)
+//#define   DEVELOPERVERS                               //!< Developer version (telnet with password)
+#define   EXTENDEDVERS                                //!< Extended / community version (1.10X)
 //#define   TESTVERS                      '1'           //!< Minor version (not shown if less than ASCII zero)
 
 
@@ -281,6 +282,14 @@ char      *HwId = "03";
 #define   SPECIALVERS                   'D'
 #define   LEGO_BUNDLE_SEED_ID           "9RNK8ZF528"
 #define   LEGO_BUNDLE_ID                "com.lego.lms"
+
+#endif
+
+#ifdef EXTENDEDVERS
+
+#define   SPECIALVERS                   'X'
+#define   LEGO_BUNDLE_SEED_ID           "9YZJD9MXPZ"
+#define   LEGO_BUNDLE_ID                "com.lego.education.ev3"
 
 #endif
 
