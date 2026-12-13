@@ -1,8 +1,10 @@
 # Build outputs and temporary directories
 lms2012/build/
 lms2012/open_first/EV3.cramfs.bin
-lms2012/open_first/EV3-1.10E-custom.bin
-lms2012/open_first/EV3-image.*.bin
+lms2012/open_first/EV3-*.bin
+lms2012/open_first/EV3-*.bin.sha256
+lms2012/open_first/LME-EV3_Firmware_*.bin
+lms2012/open_first/LME-EV3_Firmware_*.bin.sha256
 
 # Object and dependency files
 *.o
