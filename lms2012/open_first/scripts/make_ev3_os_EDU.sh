@@ -28,7 +28,7 @@ tar jxf $PATH1/$PATH2/lmsfs.tar.bz2 -C /mnt/tmpdrv_fs/
 
 cp -r  $PATH1/$PATH3/* $PATH4/
 
-#rm -r $PATH4/apps/Brick\ Datalog/
+rm -f "$PATH4/apps/Brick Datalog.raf"
 cp -r $PATH1/lmssrc/Brick\ Datalog/Brick\ Datalog $PATH4/apps/
 
 cp $PATH1/$PATH2/fstab /mnt/tmpdrv_fs/etc/

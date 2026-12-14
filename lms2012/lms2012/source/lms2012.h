@@ -257,8 +257,8 @@ char      *HwId = "03";
 //#define   RETAILVERS                                  //!< Retail version
 //#define   EDUCATIONVERS                               //!< Education version
 //#define   DEVELOPERVERS                               //!< Developer version (telnet with password)
-#define   EXTENDEDVERS                                //!< Extended / community version (1.10X1)
-#define   EXTENDEDREV                   1             //!< Community revision number (X1, X2, X3...)
+#define   EXTENDEDVERS                                //!< Extended / community version (1.10X2)
+#define   EXTENDEDREV                   2             //!< Community revision number (X1, X2, X3...)
 //#define   TESTVERS                      '1'           //!< Minor version (not shown if less than ASCII zero)
 
 

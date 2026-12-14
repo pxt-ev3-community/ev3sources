@@ -1129,16 +1129,7 @@ void      dLcdDrawBitmap(UBYTE *pImage,DATA8 Color,DATA16 X0,DATA16 Y0,IP pBitma
   UBYTE   BitmapByte;
   DATA16  Tmp,X,Y,TmpX,MaxX;
 
-  DATA16  LcdByteIndex;
-
-  if (X0 < 0)
-  {
-    X0 = 0;
-  }
-  if (Y0 < 0)
-  {
-    Y0 = 0;
-  }
+  DATA32  LcdByteIndex;
 
   if (pBitmap)
   {
@@ -1218,24 +1209,28 @@ void      dLcdDrawBitmap(UBYTE *pImage,DATA8 Color,DATA16 X0,DATA16 Y0,IP pBitma
 
         BitmapByteIndex   =  0;
 
-        LcdByteIndex      =  (X0 >> 3) + Y0 * ((LCD_WIDTH + 7) >> 3);
+        LcdByteIndex      =  (DATA32)(X0 / 8) + (DATA32)Y0 * ((LCD_WIDTH + 7) >> 3);
 
         if (Color)
         {
           while (BitmapHeight)
           {
-            X  =  X0;
-            for (Tmp = 0;Tmp < (BitmapWidth / 8);Tmp++)
+            if ((Y0 >= 0) && (Y0 < LCD_HEIGHT))
             {
-              if (((LcdByteIndex + Tmp) < LCD_BUFFER_SIZE) && (X < LCD_WIDTH) && (X >= 0))
+              X  =  X0;
+              for (Tmp = 0;Tmp < (BitmapWidth / 8);Tmp++)
               {
-                pImage[LcdByteIndex + Tmp]  =  pBitmapBytes[BitmapByteIndex + Tmp];
+                if (((LcdByteIndex + Tmp) >= 0) && ((LcdByteIndex + Tmp) < LCD_BUFFER_SIZE) && (X < LCD_WIDTH) && (X >= 0))
+                {
+                  pImage[LcdByteIndex + Tmp]  =  pBitmapBytes[BitmapByteIndex + Tmp];
+                }
+                X +=  8;
               }
-              X +=  8;
             }
 
             BitmapByteIndex +=  BitmapWidth / 8;
             LcdByteIndex    +=  ((LCD_WIDTH + 7) >> 3);
+            Y0++;
 
             BitmapHeight--;
           }
@@ -1244,18 +1239,22 @@ void      dLcdDrawBitmap(UBYTE *pImage,DATA8 Color,DATA16 X0,DATA16 Y0,IP pBitma
         {
           while (BitmapHeight)
           {
-            X  =  X0;
-            for (Tmp = 0;Tmp < (BitmapWidth / 8);Tmp++)
+            if ((Y0 >= 0) && (Y0 < LCD_HEIGHT))
             {
-              if (((LcdByteIndex + Tmp) < LCD_BUFFER_SIZE) && (X < LCD_WIDTH) && (X >= 0))
+              X  =  X0;
+              for (Tmp = 0;Tmp < (BitmapWidth / 8);Tmp++)
               {
-                pImage[LcdByteIndex + Tmp]  = ~pBitmapBytes[BitmapByteIndex + Tmp];
+                if (((LcdByteIndex + Tmp) >= 0) && ((LcdByteIndex + Tmp) < LCD_BUFFER_SIZE) && (X < LCD_WIDTH) && (X >= 0))
+                {
+                  pImage[LcdByteIndex + Tmp]  = ~pBitmapBytes[BitmapByteIndex + Tmp];
+                }
+                X +=  8;
               }
-              X +=  8;
             }
 
             BitmapByteIndex +=  BitmapWidth / 8;
             LcdByteIndex    +=  ((LCD_WIDTH + 7) >> 3);
+            Y0++;
 
             BitmapHeight--;
           }

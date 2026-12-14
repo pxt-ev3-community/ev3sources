@@ -1,13 +1,13 @@
-# LEGO MINDSTORMS EV3 Firmware 1.10X1 (Extended) — Source Code
+# LEGO MINDSTORMS EV3 Firmware 1.10X2 (Extended) — Source Code
 
 [![Build EV3 Firmware](https://github.com/pxt-ev3-community/ev3sources/actions/workflows/build-firmware.yml/badge.svg)](https://github.com/pxt-ev3-community/ev3sources/actions/workflows/build-firmware.yml)
 
 **English** | [Русский](README.ru.md) | [Suomi](README.fi.md)
 
-Unofficial community-reconstructed source tree and reproducible Docker build environment for **LEGO MINDSTORMS EV3 Firmware 1.10X1 (Extended)** — based on LEGO's official open-source `lms2012` (`1.09D`) release with the MakeCode / UF2 USB Mass Storage changes reconstructed from `LME-EV3_Firmware_1.10E.bin`.
+Unofficial community-reconstructed source tree and reproducible Docker build environment for **LEGO MINDSTORMS EV3 Firmware 1.10X2 (Extended)** — based on LEGO's official open-source `lms2012` (`1.09D`) release with the MakeCode / UF2 USB Mass Storage changes reconstructed from `LME-EV3_Firmware_1.10E.bin`, plus community fixes (restored **Brick Datalog** app and fixed **Brick Program** rendering).
 
-> **Why `1.10X1` instead of `1.10E`?**  
-> `V1.10E` is LEGO Education's official closed-build firmware. Following the community convention (`X` = Extended), this reconstructed/community firmware identifies itself as **`V1.10X1`** (both on the EV3 brick screen and in releases) so it is never confused with LEGO's official binary.
+> **Why `1.10X2` instead of `1.10E`?**  
+> `V1.10E` is LEGO Education's official closed-build firmware. Following the community convention (`X` = Extended), this reconstructed/community firmware identifies itself as **`V1.10X2`** (both on the EV3 brick screen and in releases) so it is never confused with LEGO's official binary.
 
 ---
 
@@ -17,10 +17,11 @@ Byte-level and symbol-level comparison between official `1.09` sources and `LME-
 
 | Component | Status vs 1.09 | Details |
 |---|---|---|
-| `lms2012` VM (`lms2012`, `validate`, `c_branch`, `c_compare`, `c_math`, `c_move`, `c_timer`) | Version bump only | `VERS 1.10` + `#define EXTENDEDVERS` (`SPECIALVERS 'X'`, reports `V1.10X1`) in `lms2012/source/lms2012.h`; `BYTECODE_VERSION 1.10` in `lms2012/source/bytecodes.h` (rebuilt binary matches official 1.10E size: **122,762 B**). |
+| `lms2012` VM (`lms2012`, `validate`, `c_branch`, `c_compare`, `c_math`, `c_move`, `c_timer`) | Version bump only | `VERS 1.10` + `#define EXTENDEDVERS` (`SPECIALVERS 'X'`, `EXTENDEDREV 2`, reports `V1.10X2`) in `lms2012/source/lms2012.h`; `BYTECODE_VERSION 1.10` in `lms2012/source/bytecodes.h` (rebuilt binary matches official 1.10E size: **122,762 B**). |
 | `c_input`, `c_memory`, `c_output`, `c_sound` | Identical | Rebuilt `.so` binaries match official 1.10E sizes byte-for-byte. |
 | `c_com` (`libc_com.so`) | Macro switch only | Compiled with `#define EXTENDEDVERS` (keeps Education Apple MFi strings `9YZJD9MXPZ` / `com.lego.education.ev3`). |
-| `c_ui` (`libc_ui.so`) | 1 function patched | `dLcdDrawBitmap()` in `c_ui/source/d_lcd.c` clamps negative coordinates (`if (X0 < 0) X0 = 0; if (Y0 < 0) Y0 = 0;`). |
+| `c_ui` (`libc_ui.so`) | Patched (`1.10X2` fix) | `dLcdDrawBitmap()` in `c_ui/source/d_lcd.c` uses proper bounds-checked clipping for negative `X0`/`Y0` instead of `1.10E`'s naive `X0 = 0 / Y0 = 0` clamp (which broke **Brick Program**'s horizontal block scrolling). |
+| Built-in apps (`Brick Datalog`, `Brick Program`) | Restored & updated (`1.10X2`) | Restored **Brick Datalog** as an extracted app folder (`apps/Brick Datalog/`, removing the unused `Brick Datalog.raf`) so it appears in the Brick Apps tab again; updated both `Brick Datalog.lms` and `Brick Program.lms` with syntax/duplicate-declaration fixes from `ev3dev/lms2012-compat` (`ev3dev-stretch`). |
 | `uf2d` (`lms2012/uf2d/`) | **New daemon (reconstructed in C)** | Virtual FAT16 / UF2 NBD server on `/dev/nbd0` (65,000 × 512 B blocks), serves `info_uf2.txt`, `index.html`, `dmesg.txt`, virtual folders (`Projects`, `SD Card`, `USB Stick`, `Temporary Logs`, `Permanent Logs`), unpacks `.uf2` files, and auto-runs `.rbf` programs via `ioctl(0x4400746c)` on `/dev/lms_usbdev`. |
 | `d_usbdev` (`d_usbdev/Linuxmod_AM1808/`) | **Patched composite USB driver** | Combines LEGO HID (`f_rudolf`) + Linux 2.6.33-rc4 `f_mass_storage` (`file=/dev/nbd0`), adds `Device1Ioctl` (`0x4400746c`), sysfs `lun0/active`, and `shutdown_server()` magic sector `{0x20da6d81, 0x747e09d4}` at offset `50000 * 512`. See `f_mass_storage_ev3_additions.c`. |
 | Other 11 kernel modules (`d_*.ko`) | Identical | Unchanged from 1.09. |
@@ -58,11 +59,11 @@ docker run --rm -v "${PWD}:/workspace" ev3-builder firmware
 ```
 The resulting 16,384,000-byte flashable image is written to:
 ```
-lms2012/open_first/LME-EV3_Firmware_1.10X1.bin
+lms2012/open_first/LME-EV3_Firmware_1.10X2.bin
 ```
 
 ### Automated Builds (GitHub Actions)
-Every push to `main`, pull request, or manual run (`Actions → Build EV3 Firmware → Run workflow`) automatically builds and verifies the 16 MB firmware image and attaches `LME-EV3_Firmware_1.10X1.bin` + its `.sha256` checksum as a downloadable workflow artifact. Pushing a version tag (e.g. `git tag v1.10X1 && git push origin v1.10X1`) automatically creates a GitHub Release with the firmware binary attached.
+Every push to `main`, pull request, or manual run (`Actions → Build EV3 Firmware → Run workflow`) automatically builds and verifies the 16 MB firmware image and attaches `LME-EV3_Firmware_1.10X2.bin` + its `.sha256` checksum as a downloadable workflow artifact. Pushing a version tag (e.g. `git tag v1.10X2 && git push origin v1.10X2`) automatically creates a GitHub Release with the firmware binary attached.
 
 ---
 
