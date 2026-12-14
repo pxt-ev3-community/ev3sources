@@ -357,6 +357,11 @@ cp "${srcfile}${rsf}" "${app}"/"${srcfile}${rsf}"
 
 #*** DO COPY IN PLACE ********************************************************
 
+mkdir -p "${x86}"/"${path}"/"${app}"
+cp "${app}"/*"${rbf}" "${x86}"/"${path}"/"${app}"/
+cp "${app}"/*"${rgf}" "${x86}"/"${path}"/"${app}"/
+cp "${app}"/*"${rsf}" "${x86}"/"${path}"/"${app}"/
+
 if [ -d "${nfs}/${path}/${app}" ]
 then
   cp "${app}"/*"${rbf}" "${nfs}"/"${path}"/"${app}"/
@@ -364,11 +369,10 @@ then
   cp "${app}"/*"${rsf}" "${nfs}"/"${path}"/"${app}"/
 fi
 
-tar -cz -f "${app}""${raf}" "${app}"
-
-cp *"${raf}" "${x86}"/"${path}"/
-cp *"${raf}" "${nfs}"/"${path}"/
-cp *"${raf}" "${am1808}"/"${path}"/
+mkdir -p "${am1808}"/"${path}"/"${app}"
+cp "${app}"/*"${rbf}" "${am1808}"/"${path}"/"${app}"/
+cp "${app}"/*"${rgf}" "${am1808}"/"${path}"/"${app}"/
+cp "${app}"/*"${rsf}" "${am1808}"/"${path}"/"${app}"/
 
 #*** DONE ********************************************************************
 

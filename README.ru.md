@@ -1,13 +1,13 @@
-# LEGO MINDSTORMS EV3 Firmware 1.10X1 (Extended) — Исходный код
+# LEGO MINDSTORMS EV3 Firmware 1.10X2 (Extended) — Исходный код
 
 [![Build EV3 Firmware](https://github.com/pxt-ev3-community/ev3sources/actions/workflows/build-firmware.yml/badge.svg)](https://github.com/pxt-ev3-community/ev3sources/actions/workflows/build-firmware.yml)
 
 [English](README.md) | **Русский** | [Suomi](README.fi.md)
 
-Неофициальное восстановленное дерево исходного кода и воспроизводимая среда сборки в Docker для прошивки **LEGO MINDSTORMS EV3 1.10X1 (Extended)** — на базе официально опубликованных исходников LEGO `lms2012` (`1.09D`) и реконструкции изменений Microsoft MakeCode / UF2 из `LME-EV3_Firmware_1.10E.bin`.
+Неофициальное восстановленное дерево исходного кода и воспроизводимая среда сборки в Docker для прошивки **LEGO MINDSTORMS EV3 1.10X2 (Extended)** — на базе официально опубликованных исходников LEGO `lms2012` (`1.09D`) и реконструкции изменений Microsoft MakeCode / UF2 из `LME-EV3_Firmware_1.10E.bin`, с исправлениями сообщества (возвращён **Brick Datalog** и исправлена отрисовка **Brick Program**).
 
-> **Почему `1.10X1`, а не `1.10E`?**  
-> `V1.10E` — официальная сборка LEGO Education. По принятой в сообществе традиции (`X` = Extended) эта неофициальная пересобранная прошивка маркируется как **`V1.10X1`** (и на экране блока EV3, и в релизах), чтобы её нельзя было перепутать с официальным бинарником LEGO.
+> **Почему `1.10X2`, а не `1.10E`?**  
+> `V1.10E` — официальная сборка LEGO Education. По принятой в сообществе традиции (`X` = Extended) эта неофициальная пересобранная прошивка маркируется как **`V1.10X2`** (и на экране блока EV3, и в релизах), чтобы её нельзя было перепутать с официальным бинарником LEGO.
 
 ---
 
@@ -17,10 +17,12 @@
 
 | Компонент | Статус относительно 1.09 | Подробности |
 |---|---|---|
-| Виртуальная машина `lms2012` (`lms2012`, `validate`, `c_branch`, `c_compare`, `c_math`, `c_move`, `c_timer`) | Только обновление версии | `VERS 1.10` + `#define EXTENDEDVERS` (`SPECIALVERS 'X'`, отображается как `V1.10X1`) в `lms2012/source/lms2012.h`; `BYTECODE_VERSION 1.10` в `lms2012/source/bytecodes.h` (пересобранный бинарник совпадает с официальным 1.10E до байта: **122 762 Б**). |
+| Виртуальная машина `lms2012` (`lms2012`, `validate`, `c_branch`, `c_compare`, `c_math`, `c_move`, `c_timer`) | Только обновление версии | `VERS 1.10` + `#define EXTENDEDVERS` (`SPECIALVERS 'X'`, `EXTENDEDREV 2`, отображается как `V1.10X2`) в `lms2012/source/lms2012.h`; `BYTECODE_VERSION 1.10` в `lms2012/source/bytecodes.h` (пересобранный бинарник совпадает с официальным 1.10E до байта: **122 762 Б**). |
 | `c_input`, `c_memory`, `c_output`, `c_sound` | Идентичны | Пересобранные `.so`-библиотеки совпадают с официальными 1.10E по размеру байт-в-байт. |
 | `c_com` (`libc_com.so`) | Только переключение макроса | Сборка с `#define EXTENDEDVERS` (сохраняет строки Apple MFi от Education: `9YZJD9MXPZ` / `com.lego.education.ev3`). |
-| `c_ui` (`libc_ui.so`) | Изменена 1 функция | В `dLcdDrawBitmap()` (`c_ui/source/d_lcd.c`) добавлено обнуление отрицательных координат (`if (X0 < 0) X0 = 0; if (Y0 < 0) Y0 = 0;`). |
+| `c_ui` (`libc_ui.so`) | Исправлено (`1.10X2`) | В `dLcdDrawBitmap()` (`c_ui/source/d_lcd.c`) вместо грубого обнуления `X0 < 0` / `Y0 < 0` из 1.10E (которое ломало прокрутку блоков влево в **Brick Program**) реализована корректная обрезка по границам экрана с защитой от выхода за пределы буфера. |
+| Встроенные приложения (`Brick Datalog`, `Brick Program`) | Возвращено и обновлено (`1.10X2`) | Возвращён **Brick Datalog** в виде распакованного каталога `apps/Brick Datalog/` (удалён неиспользуемый `Brick Datalog.raf`), благодаря чему приложение снова отображается во вкладке приложений EV3; исходники `Brick Datalog.lms` и `Brick Program.lms` обновлены по `ev3dev/lms2012-compat` (`ev3dev-stretch`). |
+| Экран загрузки (`lms2012/bootsplash/`) | **Новый (`1.10X2`)** | Утилита раннего старта (`sys/bootsplash`, запускается через `/etc/rcS.d/S01bootsplash`) выводит на `/dev/fb0` логотип `MINDSTORMS` и надпись `Starting 1.10X2` (версия подставляется автоматически из `lms2012/source/lms2012.h`). |
 | `uf2d` (`lms2012/uf2d/`) | **Новый демон (восстановлен на C)** | NBD-сервер виртуальной ФС FAT16 / UF2 на `/dev/nbd0` (65 000 × 512 Б), генерирует `info_uf2.txt`, `index.html`, `dmesg.txt`, виртуальные папки (`Projects`, `SD Card`, `USB Stick`, `Temporary Logs`, `Permanent Logs`), распаковывает `.uf2` и автоматически запускает `.rbf` через `ioctl(0x4400746c)` в `/dev/lms_usbdev`. |
 | `d_usbdev` (`d_usbdev/Linuxmod_AM1808/`) | **Композитный USB-драйвер** | Объединяет LEGO HID (`f_rudolf`) и `f_mass_storage` из Linux 2.6.33-rc4 (`file=/dev/nbd0`), добавляет `Device1Ioctl` (`0x4400746c`), sysfs-атрибут `lun0/active` и `shutdown_server()` с магическим сектором `{0x20da6d81, 0x747e09d4}` по смещению `50000 * 512`. См. `f_mass_storage_ev3_additions.c`. |
 | Остальные 11 модулей ядра (`d_*.ko`) | Идентичны | Без изменений относительно 1.09. |
@@ -58,11 +60,11 @@ docker run --rm -v "${PWD}:/workspace" ev3-builder firmware
 ```
 Готовый образ прошивки размером `16 384 000` байт сохраняется по пути:
 ```
-lms2012/open_first/LME-EV3_Firmware_1.10X1.bin
+lms2012/open_first/LME-EV3_Firmware_1.10X2.bin
 ```
 
 ### Автоматическая сборка в GitHub Actions
-При каждом пуше в `main`, pull request или ручном запуске (`Actions → Build EV3 Firmware → Run workflow`) автоматически собирается и проверяется 16 МБ образ прошивки, а `LME-EV3_Firmware_1.10X1.bin` и его контрольная сумма `.sha256` загружаются в артефакты сборки. При пуше тега версии (например, `git tag v1.10X1 && git push origin v1.10X1`) автоматически создаётся **GitHub Release** с прикреплённым бинарным образом.
+При каждом пуше в `main`, pull request или ручном запуске (`Actions → Build EV3 Firmware → Run workflow`) автоматически собирается и проверяется 16 МБ образ прошивки, а `LME-EV3_Firmware_1.10X2.bin` и его контрольная сумма `.sha256` загружаются в артефакты сборки. При пуше тега версии (например, `git tag v1.10X2 && git push origin v1.10X2`) автоматически создаётся **GitHub Release** с прикреплённым бинарным образом.
 
 ---
 

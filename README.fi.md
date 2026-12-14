@@ -1,13 +1,13 @@
-# LEGO MINDSTORMS EV3 Firmware 1.10X1 (Extended) — Lähdekoodi
+# LEGO MINDSTORMS EV3 Firmware 1.10X2 (Extended) — Lähdekoodi
 
 [![Build EV3 Firmware](https://github.com/pxt-ev3-community/ev3sources/actions/workflows/build-firmware.yml/badge.svg)](https://github.com/pxt-ev3-community/ev3sources/actions/workflows/build-firmware.yml)
 
 [English](README.md) | [Русский](README.ru.md) | **Suomi**
 
-Epävirallinen yhteisön rekonstruoima lähdekoodipuu ja toistettava Docker-käännösympäristö **LEGO MINDSTORMS EV3 1.10X1 (Extended)** -laiteohjelmistolle — pohjautuu LEGOn viralliseen avoimen lähdekoodin `lms2012` (`1.09D`) -julkaisuun sekä `LME-EV3_Firmware_1.10E.bin` -tiedostosta rekonstruoituihin MakeCode / UF2 -muutoksiin.
+Epävirallinen yhteisön rekonstruoima lähdekoodipuu ja toistettava Docker-käännösympäristö **LEGO MINDSTORMS EV3 1.10X2 (Extended)** -laiteohjelmistolle — pohjautuu LEGOn viralliseen avoimen lähdekoodin `lms2012` (`1.09D`) -julkaisuun sekä `LME-EV3_Firmware_1.10E.bin` -tiedostosta rekonstruoituihin MakeCode / UF2 -muutoksiin ja yhteisön korjauksiin (palautettu **Brick Datalog** -sovellus ja korjattu **Brick Program** -piirto).
 
-> **Miksi `1.10X1` eikä `1.10E`?**  
-> `V1.10E` on LEGO Educationin virallinen suljettu käännös. Yhteisön käytännön mukaisesti (`X` = Extended) tämä epävirallinen käännös käyttää versiotunnistetta **`V1.10X1`** sekä EV3:n näytöllä että julkaisuissa, jotta se ei sekoitu LEGOn viralliseen tiedostoon.
+> **Miksi `1.10X2` eikä `1.10E`?**  
+> `V1.10E` on LEGO Educationin virallinen suljettu käännös. Yhteisön käytännön mukaisesti (`X` = Extended) tämä epävirallinen käännös käyttää versiotunnistetta **`V1.10X2`** sekä EV3:n näytöllä että julkaisuissa, jotta se ei sekoitu LEGOn viralliseen tiedostoon.
 
 ---
 
@@ -17,10 +17,12 @@ Tavu- ja symbolitason vertailu virallisen `1.09`-lähdekoodin ja `LME-EV3_Firmwa
 
 | Komponentti | Tila verrattuna 1.09:ään | Lisätiedot |
 |---|---|---|
-| `lms2012`-virtuaalikone (`lms2012`, `validate`, `c_branch`, `c_compare`, `c_math`, `c_move`, `c_timer`) | Vain versionumeron päivitys | `VERS 1.10` + `#define EXTENDEDVERS` (`SPECIALVERS 'X'`, näyttää `V1.10X1`) tiedostossa `lms2012/source/lms2012.h`; `BYTECODE_VERSION 1.10` tiedostossa `lms2012/source/bytecodes.h` (käännetyn binäärin koko vastaa virallista 1.10E:tä tavulleen: **122 762 tavua**). |
+| `lms2012`-virtuaalikone (`lms2012`, `validate`, `c_branch`, `c_compare`, `c_math`, `c_move`, `c_timer`) | Vain versionumeron päivitys | `VERS 1.10` + `#define EXTENDEDVERS` (`SPECIALVERS 'X'`, `EXTENDEDREV 2`, näyttää `V1.10X2`) tiedostossa `lms2012/source/lms2012.h`; `BYTECODE_VERSION 1.10` tiedostossa `lms2012/source/bytecodes.h` (käännetyn binäärin koko vastaa virallista 1.10E:tä tavulleen: **122 762 tavua**). |
 | `c_input`, `c_memory`, `c_output`, `c_sound` | Identtiset | Käännetyt `.so`-kirjastot vastaavat virallisia 1.10E-kirjastoja tavulleen. |
 | `c_com` (`libc_com.so`) | Vain makron vaihto | Käännetty `#define EXTENDEDVERS` -määrityksellä (säilyttää Educationin Apple MFi -merkkijonot `9YZJD9MXPZ` / `com.lego.education.ev3`). |
-| `c_ui` (`libc_ui.so`) | 1 funktio korjattu | `dLcdDrawBitmap()` (`c_ui/source/d_lcd.c`) rajoittaa negatiiviset koordinaatit nollaan (`if (X0 < 0) X0 = 0; if (Y0 < 0) Y0 = 0;`). |
+| `c_ui` (`libc_ui.so`) | Korjattu (`1.10X2`) | `dLcdDrawBitmap()` (`c_ui/source/d_lcd.c`) rajaa negatiiviset `X0`/`Y0`-koordinaatit oikein näytön reunoihin 1.10E:n virheellisen `X0 = 0 / Y0 = 0` -kiinnityksen sijaan (joka rikkoi **Brick Program** -sovelluksen vaakasuoran vierityksen). |
+| Sisäänrakennetut sovellukset (`Brick Datalog`, `Brick Program`) | Palautettu ja päivitetty (`1.10X2`) | **Brick Datalog** palautettu purettuna kansiona (`apps/Brick Datalog/`, vanha `Brick Datalog.raf` poistettu), jotta se näkyy jälleen sovellusvälilehdellä; `Brick Datalog.lms` ja `Brick Program.lms` päivitetty `ev3dev/lms2012-compat` (`ev3dev-stretch`) -korjauksilla. |
+| Käynnistysruutu (`lms2012/bootsplash/`) | **Uusi (`1.10X2`)** | Varhaisen käynnistyksen apuohjelma (`sys/bootsplash`, `/etc/rcS.d/S01bootsplash`) piirtää suoraan `/dev/fb0`-näyttöön `MINDSTORMS`-logon ja tekstin `Starting 1.10X2` (versio haetaan automaattisesti tiedostosta `lms2012/source/lms2012.h`). |
 | `uf2d` (`lms2012/uf2d/`) | **Uusi taustapalvelu (rekonstruoitu C:llä)** | Virtuaalinen FAT16 / UF2 NBD -palvelin laitteessa `/dev/nbd0` (65 000 × 512 B lohkoa), tarjoaa tiedostot `info_uf2.txt`, `index.html`, `dmesg.txt` ja virtuaalikansiot (`Projects`, `SD Card`, `USB Stick`, `Temporary Logs`, `Permanent Logs`), purkaa `.uf2`-tiedostot ja käynnistää `.rbf`-ohjelmat automaattisesti `ioctl(0x4400746c)`-kutsulla `/dev/lms_usbdev`-laitteen kautta. |
 | `d_usbdev` (`d_usbdev/Linuxmod_AM1808/`) | **Muokattu yhdistelmä-USB-ajuri** | Yhdistää LEGO HID:n (`f_rudolf`) ja Linux 2.6.33-rc4:n `f_mass_storage`-ajurin (`file=/dev/nbd0`), lisää `Device1Ioctl`-toiminnon (`0x4400746c`), `lun0/active` sysfs-attribuutin sekä `shutdown_server()`-ilmoituksen taikasektorilla `{0x20da6d81, 0x747e09d4}` kohdassa `50000 * 512`. Katso `f_mass_storage_ev3_additions.c`. |
 | Muut 11 ydinmoduulia (`d_*.ko`) | Identtiset | Muuttumattomat versiosta 1.09. |
@@ -58,11 +60,11 @@ docker run --rm -v "${PWD}:/workspace" ev3-builder firmware
 ```
 Valmis `16 384 000` tavun laiteohjelmistotiedosto tallentuu polkuun:
 ```
-lms2012/open_first/LME-EV3_Firmware_1.10X1.bin
+lms2012/open_first/LME-EV3_Firmware_1.10X2.bin
 ```
 
 ### Automaattinen kääntäminen (GitHub Actions)
-Jokainen `main`-haaraan tehty push, pull request tai manuaalinen käynnistys (`Actions → Build EV3 Firmware → Run workflow`) kääntää ja tarkistaa automaattisesti 16 Mt:n laiteohjelmistokuvan ja liittää `LME-EV3_Firmware_1.10X1.bin`-tiedoston sekä `.sha256`-tarkistussumman ladattavaksi artefaktiksi. Versiotagin (esim. `git tag v1.10X1 && git push origin v1.10X1`) lähettäminen luo automaattisesti **GitHub Release** -julkaisun valmiilla binääritiedostolla.
+Jokainen `main`-haaraan tehty push, pull request tai manuaalinen käynnistys (`Actions → Build EV3 Firmware → Run workflow`) kääntää ja tarkistaa automaattisesti 16 Mt:n laiteohjelmistokuvan ja liittää `LME-EV3_Firmware_1.10X2.bin`-tiedoston sekä `.sha256`-tarkistussumman ladattavaksi artefaktiksi. Versiotagin (esim. `git tag v1.10X2 && git push origin v1.10X2`) lähettäminen luo automaattisesti **GitHub Release** -julkaisun valmiilla binääritiedostolla.
 
 ---
 
