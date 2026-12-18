@@ -26,7 +26,6 @@ COMMON_INC := \
 CFLAGS_LIB := $(COMMON_INC) -O0 -fPIC -Wall -fmessage-length=0
 CFLAGS_VM  := $(COMMON_INC) -O0 -Wall -fmessage-length=0
 CFLAGS_UF2 := -Os -Wall -Wextra
-CFLAGS_SPLASH := -Os -Wall -Wextra -Ilms2012/source -Ic_ui/source
 
 LIBS_ALL := \
 	$(OUT_LIB)/libc_input.so \
@@ -36,15 +35,14 @@ LIBS_ALL := \
 	$(OUT_LIB)/libc_ui.so \
 	$(OUT_LIB)/libc_com.so
 
-VM_BIN        := $(OUT_SYS)/lms2012
-UF2D_BIN      := $(OUT_SYS)/uf2d
-SPLASH_BIN    := $(OUT_SYS)/bootsplash
-FW_NAME       ?= LME-EV3_Firmware_1.10X2.bin
-FW_OUT        := open_first/$(FW_NAME)
+VM_BIN   := $(OUT_SYS)/lms2012
+UF2D_BIN := $(OUT_SYS)/uf2d
+FW_NAME  ?= LME-EV3_Firmware_1.10X2.bin
+FW_OUT   := open_first/$(FW_NAME)
 
-.PHONY: all libs vm uf2d bootsplash sysroot firmware clean
+.PHONY: all libs vm uf2d sysroot firmware clean
 
-all: sysroot libs vm uf2d bootsplash
+all: sysroot libs vm uf2d
 	@echo "=== EV3 1.10X2 userspace build complete ==="
 
 # Extract target ARM shared libraries (libbluetooth, libdbus-1, libusb-1.0)
@@ -128,13 +126,6 @@ $(UF2D_BIN): uf2d/source/main.c uf2d/source/fat.c uf2d/source/uf2d.h
 	$(CC) $(CFLAGS_UF2) -o $@ uf2d/source/main.c uf2d/source/fat.c
 	$(STRIP) $@
 
-bootsplash: $(SPLASH_BIN)
-
-$(SPLASH_BIN): bootsplash/source/main.c lms2012/source/lms2012.h c_ui/source/mindstorms.xbm c_ui/source/normal_font.xbm
-	@mkdir -p $(OUT_SYS)
-	$(CC) $(CFLAGS_SPLASH) -o $@ bootsplash/source/main.c
-	$(STRIP) $@
-
 # Pack complete flashable 16MB EV3 1.10X2 firmware image (open_first/LME-EV3_Firmware_1.10X2.bin)
 firmware: all
 	@echo "=== Building EV3 1.10X2 cramfs rootfs and 16MB firmware image ==="
@@ -147,9 +138,6 @@ firmware: all
 	cp open_first/rootfs_overlay/etc/hostname $(BUILD_DIR)/fs/etc/hostname
 	cp open_first/rootfs_overlay/etc/init.d/ev3init.sh $(BUILD_DIR)/fs/etc/init.d/ev3init.sh
 	chmod 755 $(BUILD_DIR)/fs/etc/init.d/ev3init.sh
-	cp open_first/rootfs_overlay/etc/init.d/bootsplash.sh $(BUILD_DIR)/fs/etc/init.d/bootsplash.sh
-	chmod 755 $(BUILD_DIR)/fs/etc/init.d/bootsplash.sh
-	ln -sf ../init.d/bootsplash.sh $(BUILD_DIR)/fs/etc/rcS.d/S01bootsplash
 	rm -f $(BUILD_DIR)/fs/lib/modules/2.6.33-rc4/kernel/drivers/net/wireless/edimax01.ko
 	cp open_first/rootfs_overlay/lib/modules/2.6.33-rc4/kernel/drivers/net/wireless/rtl8192cu.ko \
 		$(BUILD_DIR)/fs/lib/modules/2.6.33-rc4/kernel/drivers/net/wireless/rtl8192cu.ko
@@ -173,7 +161,6 @@ firmware: all
 	sed -i 's/\#\//\//g' $(BUILD_DIR)/fs/home/root/lms2012/sys/exit
 	chmod 755 $(BUILD_DIR)/fs/home/root/lms2012 \
 		$(BUILD_DIR)/fs/home/root/lms2012/sys/uf2d \
-		$(BUILD_DIR)/fs/home/root/lms2012/sys/bootsplash \
 		$(BUILD_DIR)/fs/home/root/lms2012/sys/init \
 		$(BUILD_DIR)/fs/home/root/lms2012/sys/lms2012
 	find $(BUILD_DIR)/ud/apps -type d -exec chmod 755 {} \;

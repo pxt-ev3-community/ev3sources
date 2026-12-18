@@ -66,9 +66,6 @@ cp -f lms2012/Linux_AM1808/sys/lms2012 /workspace/lms2012/lms2012/Linux_AM1808/s
 if [ -f lms2012/Linux_AM1808/sys/uf2d ]; then\n\
   cp -f lms2012/Linux_AM1808/sys/uf2d /workspace/lms2012/lms2012/Linux_AM1808/sys/uf2d\n\
 fi\n\
-if [ -f lms2012/Linux_AM1808/sys/bootsplash ]; then\n\
-  cp -f lms2012/Linux_AM1808/sys/bootsplash /workspace/lms2012/lms2012/Linux_AM1808/sys/bootsplash\n\
-fi\n\
 cp -f lms2012/Linux_AM1808/sys/lib/*.so /workspace/lms2012/lms2012/Linux_AM1808/sys/lib/\n\
 for fw in open_first/LME-EV3_Firmware_*.bin open_first/EV3-*.bin; do\n\
   if [ -f "$fw" ]; then\n\
