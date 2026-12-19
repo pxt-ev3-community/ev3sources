@@ -26,7 +26,7 @@
 //!
 //! \verbatim
 //**********************************************************************
-define appv 'Port View V1.02'                                         //
+define appv 'Port View V1.03'                                         //
 //**********************************************************************
                                                                       //
 define    MAX_PORTS                     (INPUTS + OUTPUTS)            //  Number of ports supported
@@ -170,6 +170,9 @@ subcall   CheckConnections                                            //  void C
                                                                       //
   DATA8   Connection                                                  //
   DATA8   Type                                                        //
+  DATA32  Raw0                                                        //
+  DATA16  TinyX                                                       //
+  DATA16  TinyY                                                       //
   DATA32  Index                                                       //
                                                                       //
   MOVE8_8(0,Connection)                                               //    Connection  =  0
@@ -279,6 +282,15 @@ subcall   ShowSelectedConnection                                      //  void S
   DATA8   Shown                                                       //
   DATA8   Figures                                                     //
   DATA8   Decimals                                                    //
+  DATA32  Raw0                                                        //
+  DATA32  RawR                                                        //
+  DATA32  RawG                                                        //
+  DATA32  RawB                                                        //
+  DATA8   IsRawMode                                                   //
+  DATA8   QueryType                                                   //
+  DATA8   QueryMode                                                   //
+  DATA8   BarMax                                                      //
+  DATA8   ShowMode                                                    //
   DATAS   DeviceName 13                                               //
   DATAS   PortName 3                                                  //
                                                                       //
@@ -351,12 +363,72 @@ NotPD:                                                                //    }
                                                                       //
   INPUT_DEVICE(GET_TYPEMODE,0,SelectedDevice,Type,TmpMode)            //      INPUT_DEVICE(GET_TYPEMODE,0,SelectedDevice,Type,TmpMode)
                                                                       //
-  CALL(ShowDeviceType,0,40,Selection,Mode)                            //      ShowDeviceType(0,40,Selection,Mode)
+  MOVE8_8(Type,ShowMode)                                              //
+  MOVE8_8(Mode,QueryMode)                                             //
+  JR_NEQ8(Type,2,ShowTypeOk)                                          //
+  JR_NEQ8(Mode,2,ShowTypeOk)                                          //
+  MOVE8_8(0,QueryMode)                                                //
+ShowTypeOk:                                                           //
+  CALL(ShowDeviceType,0,40,Selection,QueryMode)                       //      ShowDeviceType(0,40,Selection,Mode)
                                                                       //
   JR_GT8(Type,MAX_VALID_TYPE,Empty)                                   //      if (Type <= MAX_VALID_TYPE)
                                                                       //      {
   // if device connected                                              //
+  MOVE8_8(0,IsRawMode)                                                //
+  JR_NEQ8(Type,29,NotEv3ColRaw)                                       //
+  JR_EQ8(Mode,3,IsEv3RefRaw)                                          //
+  JR_EQ8(Mode,4,IsEv3RgbRaw)                                          //
+  JR(NotEv3ColRaw)                                                    //
+IsEv3RefRaw:                                                          //
+  MOVE8_8(1,IsRawMode)                                                //
+  JR(CheckRawModeDone)                                                //
+IsEv3RgbRaw:                                                          //
+  MOVE8_8(2,IsRawMode)                                                //
+  JR(CheckRawModeDone)                                                //
+NotEv3ColRaw:                                                         //
+  JR_NEQ8(Type,2,CheckRawModeDone)                                    //
+  JR_NEQ8(Mode,2,CheckRawModeDone)                                    //
+  MOVE8_8(3,IsRawMode)                                                //
+CheckRawModeDone:                                                     //
                                                                       //
+  JR_NEQ8(IsRawMode,2,NotRgbDisplay)                                  //
+  // EV3 Color Sensor RGB-RAW (mode 4): 3 channels 0..1023            //
+  CALL(ReadDeviceRaw3,RawR,RawG,RawB,SelectedDevice,29,4)             //
+  UI_DRAW(SELECT_FONT,SMALL_FONT)                                     //
+  CALL(DrawRgbRow,61,'R:',RawR)                                       //
+  CALL(DrawRgbRow,72,'G:',RawG)                                       //
+  CALL(DrawRgbRow,83,'B:',RawB)                                       //
+  UI_DRAW(SELECT_FONT,NORMAL_FONT)                                    //
+  JR(ValueBarDone)                                                    //
+NotRgbDisplay:                                                        //
+  JR_EQ8(IsRawMode,0,StockValueDisplay)                               //
+  // EV3 REF-RAW (mode 3, 0..1023) or NXT Light RAW (mode 0, 0..4095) //
+  JR_NEQ8(IsRawMode,1,DoNxtRawDisplay)                                //
+  CALL(ReadDeviceRaw1,Raw0,SelectedDevice,29,3)                       //
+  MOVEF_F(1023.0F,Max)                                                //
+  JR(DoSingleRawDraw)                                                 //
+DoNxtRawDisplay:                                                      //
+  CALL(ReadDeviceRaw1,Raw0,SelectedDevice,2,0)                        //
+  MOVEF_F(4095.0F,Max)                                                //
+DoSingleRawDraw:                                                      //
+  MOVEF_F(0.0F,Min)                                                   //
+  JR_LT32(Raw0,0,RawSingleNan)                                        //
+  MOVE32_F(Raw0,Data)                                                 //
+  JR(RawSingleReady)                                                  //
+RawSingleNan:                                                         //
+  DIVF(0.0F,0.0F,Data)                                                //
+RawSingleReady:                                                       //
+  UI_DRAW(VIEW_UNIT,FG_COLOR,VALUE_STARTX,VALUE_STARTY,Data,4,0,4,'raw') //
+  UI_DRAW(RECT,FG_COLOR,BAR_STARTX,BAR_STARTY,BAR_WIDTH,BAR_HEIGHT)   //
+  MOVE32_32(1,Data32)                                                 //
+  JR_NAN(Data,RawSingleBarZero)                                       //
+  JR(RawSingleBarOk)                                                  //
+RawSingleBarZero:                                                     //
+  MOVE8_F(0,Data)                                                     //
+RawSingleBarOk:                                                       //
+  JR(DrawBarCommon)                                                   //
+                                                                      //
+StockValueDisplay:                                                    //
   // Show large value and unit                                        //
   CALL(ReadDeviceSI,Data,SelectedDevice,Mode)                         //        ReadDeviceSI(Data,SelectedDevice,Mode)
   INPUT_DEVICE(GET_SYMBOL,0,SelectedDevice,6,DeviceName)              //        INPUT_DEVICE(GET_SYMBOL,0,SelectedDevice,6,DeviceName)
@@ -381,6 +453,7 @@ Invalid:                                                              //        
   MOVE8_F(0,Data)                                                     //          Data  =  0
 EndValid:                                                             //        }
                                                                       //
+DrawBarCommon:                                                        //
   // Data = ((Data - Min) * (100)) / (Span);                          //
   SUBF(Max,Min,Span)                                                  //        Span  =  Max - Min          
   SUBF(Data,Min,Data)                                                 //        Data -=  Min
@@ -432,6 +505,7 @@ NotCentered:                                                          //        
   SUB16(BAR_STARTY,1,Y)                                               //        Y   =  BAR_STARTY - 1
   UI_DRAW(FILLRECT,BG_COLOR,X,Y,3,8)                                  //        UI_DRAW(FILLRECT,BG_COLOR,X,Y,3,8)
   UI_DRAW(RECT,FG_COLOR,X,Y,3,8)                                      //        UI_DRAW(RECT,FG_COLOR,X,Y,3,8)
+ValueBarDone:                                                         //
                                                                       //
 //*************************************************************************************
                                                                       //
@@ -474,6 +548,14 @@ NotEnter2:                                                            //      }
 NotBack:                                                              //      }
                                                                       //
   INPUT_DEVICE(GET_FORMAT,0,SelectedDevice,Tmp,Format,Modes,Views)    //      INPUT_DEVICE(GET_FORMAT,0,SelectedDevice,Tmp,Format,Modes,Views)
+  JR_NEQ8(Type,29,NotEv3ColViews)                                     //
+  JR_GTEQ8(Views,5,NotEv3ColViews)                                    //
+  MOVE8_8(5,Views)                                                    //
+NotEv3ColViews:                                                       //
+  JR_NEQ8(Type,2,NotNxtLightViews)                                    //
+  JR_GTEQ8(Views,3,NotNxtLightViews)                                  //
+  MOVE8_8(3,Views)                                                    //
+NotNxtLightViews:                                                     //
                                                                       //
   // Inc/dec mode                                                     //
   UI_BUTTON(GET_VERT,Inc)                                             //      UI_BUTTON(GET_VERT,Inc)
@@ -511,8 +593,14 @@ poi90:                                                                //      }
 Loop:                                                                 //      {
                                                                       //
   // Show mode                                                        //
+  JR_NEQ8(Type,2,NormalModeName)                                      //
+  JR_NEQ8(Counter,2,NormalModeName)                                   //
+  UI_DRAW(TEXT,FG_COLOR,MODES_STARTX,Ypos,'NXT-RAW     ')             //
+  JR(ModeNameDone)                                                    //
+NormalModeName:                                                       //
   INPUT_DEVICE(GET_MODENAME,0,SelectedDevice,Counter,MODE_CHARS,DeviceName) //  INPUT_DEVICE(GET_MODENAME,0,SelectedDevice,Counter,MODE_CHARS,DeviceName)
   UI_DRAW(TEXT,FG_COLOR,MODES_STARTX,Ypos,DeviceName)                 //        UI_DRAW(TEXT,FG_COLOR,MODES_STARTX,Ypos,DeviceName)
+ModeNameDone:                                                         //
                                                                       //
   JR_NEQ8(Counter,TmpMode,NotSelected)                                //        if (Counter == TmpMode)
                                                                       //        {
@@ -528,7 +616,12 @@ NotSelected:                                                          //        
                                                                       //      }
   JR_LT8(Counter,Tmp,Loop)                                            //      while (Counter < Tmp)
                                                                       //
-  CALL(ShowDeviceType,0,40,Selection,TmpMode)                         //      ShowDeviceType(0,40,Selection,TmpMode)
+  MOVE8_8(TmpMode,QueryMode)                                          //
+  JR_NEQ8(Type,2,ChangeTypeOk)                                        //
+  JR_NEQ8(TmpMode,2,ChangeTypeOk)                                     //
+  MOVE8_8(0,QueryMode)                                                //
+ChangeTypeOk:                                                         //
+  CALL(ShowDeviceType,0,40,Selection,QueryMode)                       //      ShowDeviceType(0,40,Selection,TmpMode)
                                                                       //
 ChangeEnd:                                                            //    }
   // Draw line                                                        //
@@ -553,6 +646,9 @@ subcall   ShowAllConnections                                          //  void S
   DATA8   Tmp                                                         //
   DATA8   Connection                                                  //
   DATA8   Type                                                        //
+  DATA32  Raw0                                                        //
+  DATA16  TinyX                                                       //
+  DATA16  TinyY                                                       //
                                                                       //
   MOVE16_16(INPUT_VALUE_STARTX,Xpos)                                  //    Xpos        =  INPUT_VALUE_STARTX
   MOVE16_16(INPUT_VALUE_STARTY,Ypos)                                  //    Ypos        =  INPUT_VALUE_STARTY
@@ -565,8 +661,6 @@ Inputs:                                                               //    {
   ARRAY_READ(hModes,Index,Mode)                                       //      Mode      =  hModes[Index]                                       
   ADD8(0,Connection,Tmp)                                              //      Tmp       =  Connection
                                                                       //
-  CALL(ReadDeviceSI,Data,Tmp,Mode)                                    //      ReadDeviceSI(Data,Tmp,Mode)
-                                                                      //
   JR_EQ8(Connection,Selection,DontShow1)                              //      if (Connection != Selection)
                                                                       //      {
   CALL(GetDeviceType,Connection,Type)                                 //        GetDeviceType(Connection,Type)
@@ -576,6 +670,35 @@ Inputs:                                                               //    {
   JR(NoError1End)                                                     //        }
                                                                       //        else
 NoError1:                                                             //        {
+  JR_NEQ8(Type,29,NotInEv3Raw)                                        //
+  JR_EQ8(Mode,4,InEv3Rgb)                                             //
+  JR_EQ8(Mode,3,InEv3Ref)                                             //
+  JR(NotInEv3Raw)                                                     //
+InEv3Rgb:                                                             //
+  UI_DRAW(TEXT,FG_COLOR,Xpos,Ypos,'RGB')                              //
+  JR(NoError1End)                                                     //
+InEv3Ref:                                                             //
+  CALL(ReadDeviceRaw1,Raw0,Connection,29,3)                           //
+  JR(DrawTinyRawInSlot)                                               //
+NotInEv3Raw:                                                          //
+  JR_NEQ8(Type,2,InStockValue)                                        //
+  JR_NEQ8(Mode,2,InStockValue)                                        //
+  CALL(ReadDeviceRaw1,Raw0,Connection,2,0)                            //
+DrawTinyRawInSlot:                                                    //
+  JR_LT32(Raw0,0,InTinyRawNan)                                        //
+  MOVE32_F(Raw0,Data)                                                 //
+  JR(InTinyRawDraw)                                                   //
+InTinyRawNan:                                                         //
+  DIVF(0.0F,0.0F,Data)                                                //
+InTinyRawDraw:                                                        //
+  ADD16(Xpos,2,TinyX)                                                 //
+  ADD16(Ypos,1,TinyY)                                                 //
+  UI_DRAW(SELECT_FONT,TINY_FONT)                                      //
+  UI_DRAW(VALUE,FG_COLOR,TinyX,TinyY,Data,4,0)                        //
+  UI_DRAW(SELECT_FONT,NORMAL_FONT)                                    //
+  JR(NoError1End)                                                     //
+InStockValue:                                                         //
+  CALL(ReadDeviceSI,Data,Tmp,Mode)                                    //      ReadDeviceSI(Data,Tmp,Mode)
   UI_DRAW(VIEW_VALUE,FG_COLOR,Xpos,Ypos,Data,INPUT_VALUE_CHARS,0)     //          UI_DRAW(VIEW_VALUE,FG_COLOR,Xpos,Ypos,Data,INPUT_VALUE_CHARS,0)
 NoError1End:                                                          //        }
 DontShow1:                                                            //      }
@@ -725,6 +848,86 @@ subcall   ReadDeviceSI                                                //  ReadDe
 Invalid:                                                              //    }
 }                                                                     //  }
                                                                       //
+                                                                      //
+// Read device single raw value ************************************************************************
+                                                                      //
+subcall   ReadDeviceRaw1                                              //
+{                                                                     //
+  OUT_32  Val0                                                        //
+  IN_8    Device                                                      //
+  IN_8    ReqType                                                     //
+  IN_8    ReqMode                                                     //
+                                                                      //
+  DATA8   Tmp                                                         //
+                                                                      //
+  MOVE32_32(-1,Val0)                                                  //
+  INPUT_TEST(0,Device,Tmp)                                            //
+  JR_TRUE(Tmp,InvalidRaw1)                                            //
+  INPUT_DEVICE(READY_RAW,0,Device,ReqType,ReqMode,1,Val0)             //
+InvalidRaw1:                                                          //
+}                                                                     //
+                                                                      //
+// Read device RGB raw (3 values) **********************************************************************
+                                                                      //
+subcall   ReadDeviceRaw3                                              //
+{                                                                     //
+  OUT_32  Val0                                                        //
+  OUT_32  Val1                                                        //
+  OUT_32  Val2                                                        //
+  IN_8    Device                                                      //
+  IN_8    ReqType                                                     //
+  IN_8    ReqMode                                                     //
+                                                                      //
+  DATA8   Tmp                                                         //
+                                                                      //
+  MOVE32_32(-1,Val0)                                                  //
+  MOVE32_32(-1,Val1)                                                  //
+  MOVE32_32(-1,Val2)                                                  //
+  INPUT_TEST(0,Device,Tmp)                                            //
+  JR_TRUE(Tmp,InvalidRaw3)                                            //
+  INPUT_DEVICE(READY_RAW,0,Device,ReqType,ReqMode,3,Val0,Val1,Val2)   //
+InvalidRaw3:                                                          //
+}                                                                     //
+                                                                      //
+// Draw compact RGB channel row + mini bar (0..1023) ***************************************************
+                                                                      //
+subcall   DrawRgbRow                                                  //
+{                                                                     //
+  IN_16   Ypos                                                        //
+  IN_S    Label 3                                                     //
+  IN_32   RawVal                                                      //
+                                                                      //
+  DATAF   Data                                                        //
+  DATAF   BarF                                                        //
+  DATA16  FillW                                                       //
+  DATA16  BarY                                                        //
+                                                                      //
+  UI_DRAW(TEXT,FG_COLOR,64,Ypos,Label)                                //
+  JR_LT32(RawVal,0,RgbRowNan)                                         //
+  MOVE32_F(RawVal,Data)                                               //
+  JR(RgbRowNum)                                                       //
+RgbRowNan:                                                            //
+  DIVF(0.0F,0.0F,Data)                                                //
+RgbRowNum:                                                            //
+  UI_DRAW(VALUE,FG_COLOR,78,Ypos,Data,4,0)                            //
+  ADD16(Ypos,1,BarY)                                                  //
+  UI_DRAW(RECT,FG_COLOR,114,BarY,53,6)                                //
+  JR_LT32(RawVal,0,RgbRowDone)                                        //
+  MOVE32_F(RawVal,BarF)                                               //
+  MULF(BarF,51.0F,BarF)                                               //
+  DIVF(BarF,1023.0F,BarF)                                             //
+  JR_LTEQF(BarF,51.0F,RgbBarHighOk)                                   //
+  MOVEF_F(51.0F,BarF)                                                 //
+RgbBarHighOk:                                                         //
+  JR_GTEQF(BarF,0.0F,RgbBarLowOk)                                     //
+  MOVEF_F(0.0F,BarF)                                                  //
+RgbBarLowOk:                                                          //
+  MOVEF_16(BarF,FillW)                                                //
+  JR_LTEQ16(FillW,0,RgbRowDone)                                       //
+  ADD16(BarY,1,BarY)                                                  //
+  UI_DRAW(FILLRECT,FG_COLOR,115,BarY,FillW,4)                         //
+RgbRowDone:                                                           //
+}                                                                     //
                                                                       //
 // Convert *********************************************************************************************
                                                                       //

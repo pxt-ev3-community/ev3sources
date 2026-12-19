@@ -1,0 +1,401 @@
+/*
+ * Raw Monitor - EV3 1.10X Brick App
+ *
+ * Simultaneous 4-port monitor for raw light/color sensor values:
+ *   Page 1/3: EV3 Color REF-RAW (type 29, mode 3, 0..1023) + Min/Max on ENTER
+ *   Page 2/3: EV3 Color RGB-RAW (type 29, mode 4, 0..1023) + Hold on ENTER
+ *   Page 3/3: NXT Light RAW     (type  2, mode 0, 0..4095) + Min/Max on ENTER
+ *
+ * Controls:
+ *   LEFT / RIGHT : Switch page
+ *   ENTER        : Min/Max cycle (Idle -> Recording -> Frozen -> Reset) or Hold (RGB)
+ *   BACK         : Exit
+ */
+
+define    UPDATE_TIME       60
+define    MIN_INIT          99999
+define    MAX_INIT          -1
+
+vmthread  MAIN
+{
+  DATA32  Timer
+  DATA16  hMin
+  DATA16  hMax
+  DATA16  hLastR
+  DATA16  hLastG
+  DATA16  hLastB
+  DATA16  hLastOk
+  DATA8   Run
+  DATA8   Page
+  DATA8   State
+  DATA8   Tmp
+  DATA8   Port
+  DATA32  Idx
+
+  UI_DRAW(RESTORE,0)
+  UI_DRAW(TOPLINE,1)
+  UI_BUTTON(SET_BACK_BLOCK,1)
+  UI_WRITE(LED,LED_GREEN)
+  UI_BUTTON(FLUSH)
+
+  ARRAY(CREATE32,4,hMin)
+  ARRAY(CREATE32,4,hMax)
+  ARRAY(CREATE32,4,hLastR)
+  ARRAY(CREATE32,4,hLastG)
+  ARRAY(CREATE32,4,hLastB)
+  ARRAY(CREATE8,4,hLastOk)
+
+  CALL(ResetStats,hMin,hMax,hLastR,hLastG,hLastB,hLastOk,State)
+
+  MOVE8_8(1,Run)
+  MOVE8_8(0,Page)
+
+MainLoop:
+  // Handle BACK
+  UI_BUTTON(SHORTPRESS,BACK_BUTTON,Tmp)
+  JR_FALSE(Tmp,NotBack)
+  MOVE8_8(0,Run)
+  JR(MainEnd)
+NotBack:
+
+  // Handle LEFT (previous page)
+  UI_BUTTON(SHORTPRESS,LEFT_BUTTON,Tmp)
+  JR_FALSE(Tmp,NotLeft)
+  JR_EQ8(Page,0,WrapLeft)
+  SUB8(Page,1,Page)
+  JR(LeftDone)
+WrapLeft:
+  MOVE8_8(2,Page)
+LeftDone:
+  CALL(ResetStats,hMin,hMax,hLastR,hLastG,hLastB,hLastOk,State)
+NotLeft:
+
+  // Handle RIGHT (next page)
+  UI_BUTTON(SHORTPRESS,RIGHT_BUTTON,Tmp)
+  JR_FALSE(Tmp,NotRight)
+  ADD8(Page,1,Page)
+  JR_LT8(Page,3,RightDone)
+  MOVE8_8(0,Page)
+RightDone:
+  CALL(ResetStats,hMin,hMax,hLastR,hLastG,hLastB,hLastOk,State)
+NotRight:
+
+  // Handle ENTER
+  UI_BUTTON(SHORTPRESS,ENTER_BUTTON,Tmp)
+  JR_FALSE(Tmp,NotEnter)
+  JR_NEQ8(Page,1,EnterSingleMode)
+  // RGB page: toggle Hold (0 <-> 1)
+  JR_EQ8(State,0,RgbHoldOn)
+  MOVE8_8(0,State)
+  JR(NotEnter)
+RgbHoldOn:
+  MOVE8_8(1,State)
+  JR(NotEnter)
+EnterSingleMode:
+  // REF-RAW / NXT-RAW: 0 (Idle) -> 1 (Rec Min/Max) -> 2 (Freeze) -> 0 (Reset)
+  JR_EQ8(State,0,StartRec)
+  JR_EQ8(State,1,FreezeRec)
+  CALL(ResetStats,hMin,hMax,hLastR,hLastG,hLastB,hLastOk,State)
+  JR(NotEnter)
+StartRec:
+  CALL(ResetStats,hMin,hMax,hLastR,hLastG,hLastB,hLastOk,State)
+  MOVE8_8(1,State)
+  JR(NotEnter)
+FreezeRec:
+  MOVE8_8(2,State)
+NotEnter:
+
+  // Clear content area below top bar
+  UI_DRAW(FILLWINDOW,BG_COLOR,TOPLINE_HEIGHT,0)
+
+  // Header bar
+  UI_DRAW(FILLRECT,FG_COLOR,0,11,178,13)
+  JR_NEQ8(Page,0,HdrNot0)
+  UI_DRAW(TEXT,BG_COLOR,4,13,'EV3 REF-RAW')
+  UI_DRAW(TEXT,BG_COLOR,134,13,'<1/3>')
+  CALL(DrawSinglePage,29,3,1023.0F,State,hMin,hMax)
+  JR(PageDrawn)
+HdrNot0:
+  JR_NEQ8(Page,1,HdrNot1)
+  UI_DRAW(TEXT,BG_COLOR,4,13,'EV3 RGB-RAW')
+  UI_DRAW(TEXT,BG_COLOR,134,13,'<2/3>')
+  CALL(DrawRgbPage,State,hLastR,hLastG,hLastB,hLastOk)
+  JR(PageDrawn)
+HdrNot1:
+  UI_DRAW(TEXT,BG_COLOR,4,13,'NXT RAW')
+  UI_DRAW(TEXT,BG_COLOR,134,13,'<3/3>')
+  CALL(DrawSinglePage,2,0,4095.0F,State,hMin,hMax)
+PageDrawn:
+
+  UI_DRAW(UPDATE)
+  TIMER_WAIT(UPDATE_TIME,Timer)
+  TIMER_READY(Timer)
+  JR_TRUE(Run,MainLoop)
+
+MainEnd:
+  INPUT_DEVICE(CLR_ALL,0)
+  UI_BUTTON(SET_BACK_BLOCK,0)
+  UI_BUTTON(FLUSH)
+}
+
+// Reset min/max and RGB snapshot buffers
+subcall   ResetStats
+{
+  IN_16   hMin
+  IN_16   hMax
+  IN_16   hLastR
+  IN_16   hLastG
+  IN_16   hLastB
+  IN_16   hLastOk
+  OUT_8   State
+
+  MOVE8_8(0,State)
+  ARRAY(FILL,hMin,MIN_INIT)
+  ARRAY(FILL,hMax,MAX_INIT)
+  ARRAY(FILL,hLastR,-1)
+  ARRAY(FILL,hLastG,-1)
+  ARRAY(FILL,hLastB,-1)
+  ARRAY(FILL,hLastOk,0)
+}
+
+// Draw 4-port single raw channel page (EV3 REF-RAW or NXT Light RAW)
+subcall   DrawSinglePage
+{
+  IN_8    TargetType
+  IN_8    TargetMode
+  IN_F    MaxScale
+  IN_8    State
+  IN_16   hMin
+  IN_16   hMax
+
+  DATA8   Port
+  DATA8   Type
+  DATA8   Mode
+  DATA8   Busy
+  DATA32  Idx
+  DATA32  Raw
+  DATA32  MinV
+  DATA32  MaxV
+  DATA16  Ypos
+  DATA16  TinyY
+  DATA16  BarY
+  DATA16  FillW
+  DATAF   DataF
+  DATAF   BarF
+  DATAS   PortLbl 3
+
+  MOVE8_8(0,Port)
+  MOVE16_16(30,Ypos)
+
+PortLoopS:
+  // Draw port label "1:" .. "4:"
+  CALL(FormatPortLbl,Port,PortLbl)
+  UI_DRAW(TEXT,FG_COLOR,4,Ypos,PortLbl)
+
+  INPUT_DEVICE(GET_TYPEMODE,0,Port,Type,Mode)
+  JR_NEQ8(Type,TargetType,PortNotMatchS)
+
+  // Sensor matches: read raw value
+  MOVE32_32(-1,Raw)
+  INPUT_TEST(0,Port,Busy)
+  JR_TRUE(Busy,PortRawReadDoneS)
+  INPUT_DEVICE(READY_RAW,0,Port,TargetType,TargetMode,1,Raw)
+PortRawReadDoneS:
+
+  JR_LT32(Raw,0,PortNanS)
+  MOVE32_F(Raw,DataF)
+  UI_DRAW(VALUE,FG_COLOR,24,Ypos,DataF,4,0)
+
+  // Update min/max while recording (State == 1)
+  MOVE8_32(Port,Idx)
+  JR_NEQ8(State,1,SkipMinMaxUpd)
+  ARRAY_READ(hMin,Idx,MinV)
+  ARRAY_READ(hMax,Idx,MaxV)
+  JR_GTEQ32(Raw,MinV,NotNewMin)
+  ARRAY_WRITE(hMin,Idx,Raw)
+NotNewMin:
+  JR_LTEQ32(Raw,MaxV,NotNewMax)
+  ARRAY_WRITE(hMax,Idx,Raw)
+NotNewMax:
+SkipMinMaxUpd:
+  JR(DrawRightSideS)
+
+PortNanS:
+  UI_DRAW(TEXT,FG_COLOR,24,Ypos,'----')
+  JR(DrawRightSideS)
+
+PortNotMatchS:
+  UI_DRAW(TEXT,FG_COLOR,24,Ypos,' ---')
+
+DrawRightSideS:
+  JR_NEQ8(State,0,DrawMinMaxTextS)
+
+  // Idle mode: show live horizontal bar (X=66..172, W=106, H=8)
+  UI_DRAW(RECT,FG_COLOR,66,Ypos,106,8)
+  JR_NEQ8(Type,TargetType,RowDoneS)
+  JR_LT32(Raw,0,RowDoneS)
+  MOVE32_F(Raw,BarF)
+  MULF(BarF,104.0F,BarF)
+  DIVF(BarF,MaxScale,BarF)
+  JR_LTEQF(BarF,104.0F,BarHighOkS)
+  MOVEF_F(104.0F,BarF)
+BarHighOkS:
+  JR_GTEQF(BarF,0.0F,BarLowOkS)
+  MOVEF_F(0.0F,BarF)
+BarLowOkS:
+  MOVEF_16(BarF,FillW)
+  JR_LTEQ16(FillW,0,RowDoneS)
+  ADD16(Ypos,1,BarY)
+  UI_DRAW(FILLRECT,FG_COLOR,67,BarY,FillW,6)
+  JR(RowDoneS)
+
+DrawMinMaxTextS:
+  // Recording / Frozen mode: show "min:XXXX max:YYYY" in TINY_FONT (5x7)
+  MOVE8_32(Port,Idx)
+  ARRAY_READ(hMin,Idx,MinV)
+  ARRAY_READ(hMax,Idx,MaxV)
+  ADD16(Ypos,1,TinyY)
+  UI_DRAW(SELECT_FONT,TINY_FONT)
+  UI_DRAW(TEXT,FG_COLOR,66,TinyY,'min:')
+  JR_LT32(MaxV,0,NoMinMaxYetS)
+  MOVE32_F(MinV,DataF)
+  UI_DRAW(VALUE,FG_COLOR,86,TinyY,DataF,4,0)
+  UI_DRAW(TEXT,FG_COLOR,112,TinyY,'max:')
+  MOVE32_F(MaxV,DataF)
+  UI_DRAW(VALUE,FG_COLOR,132,TinyY,DataF,4,0)
+  JR(MinMaxTextDoneS)
+NoMinMaxYetS:
+  UI_DRAW(TEXT,FG_COLOR,86,TinyY,'---- max:----')
+MinMaxTextDoneS:
+  UI_DRAW(SELECT_FONT,NORMAL_FONT)
+
+RowDoneS:
+  ADD16(Ypos,19,Ypos)
+  ADD8(Port,1,Port)
+  JR_LT8(Port,4,PortLoopS)
+
+  // Bottom hint bar
+  UI_DRAW(LINE,FG_COLOR,0,108,177,108)
+  JR_NEQ8(State,0,HintNot0S)
+  UI_DRAW(TEXT,FG_COLOR,4,113,'ENTER: Min/Max')
+  JR(HintDoneS)
+HintNot0S:
+  JR_NEQ8(State,1,HintNot1S)
+  UI_DRAW(TEXT,FG_COLOR,4,113,'REC  ENTER: Freeze')
+  JR(HintDoneS)
+HintNot1S:
+  UI_DRAW(TEXT,FG_COLOR,4,113,'HOLD ENTER: Reset')
+HintDoneS:
+}
+
+// Draw 4-port EV3 RGB-RAW page (type 29, mode 4, 0..1023)
+subcall   DrawRgbPage
+{
+  IN_8    Hold
+  IN_16   hLastR
+  IN_16   hLastG
+  IN_16   hLastB
+  IN_16   hLastOk
+
+  DATA8   Port
+  DATA8   Type
+  DATA8   Mode
+  DATA8   Busy
+  DATA8   Ok
+  DATA32  Idx
+  DATA32  R
+  DATA32  G
+  DATA32  B
+  DATA16  Ypos
+  DATAF   DataF
+  DATAS   PortLbl 3
+
+  // Column headers
+  UI_DRAW(TEXT,FG_COLOR,4,28,'P')
+  UI_DRAW(TEXT,FG_COLOR,46,28,'R')
+  UI_DRAW(TEXT,FG_COLOR,94,28,'G')
+  UI_DRAW(TEXT,FG_COLOR,142,28,'B')
+  UI_DRAW(LINE,FG_COLOR,0,40,177,40)
+
+  MOVE8_8(0,Port)
+  MOVE16_16(45,Ypos)
+
+PortLoopR:
+  CALL(FormatPortLbl,Port,PortLbl)
+  UI_DRAW(TEXT,FG_COLOR,4,Ypos,PortLbl)
+  MOVE8_32(Port,Idx)
+
+  JR_NEQ8(Hold,0,ReadCachedRgb)
+
+  // Live reading
+  INPUT_DEVICE(GET_TYPEMODE,0,Port,Type,Mode)
+  JR_NEQ8(Type,29,RgbPortNoSensor)
+  MOVE32_32(-1,R)
+  MOVE32_32(-1,G)
+  MOVE32_32(-1,B)
+  INPUT_TEST(0,Port,Busy)
+  JR_TRUE(Busy,RgbReadDone)
+  INPUT_DEVICE(READY_RAW,0,Port,29,4,3,R,G,B)
+RgbReadDone:
+  JR_LT32(R,0,RgbPortNoSensor)
+  ARRAY_WRITE(hLastR,Idx,R)
+  ARRAY_WRITE(hLastG,Idx,G)
+  ARRAY_WRITE(hLastB,Idx,B)
+  ARRAY_WRITE(hLastOk,Idx,1)
+  MOVE8_8(1,Ok)
+  JR(RgbDrawValues)
+
+RgbPortNoSensor:
+  ARRAY_WRITE(hLastOk,Idx,0)
+  MOVE8_8(0,Ok)
+  JR(RgbDrawValues)
+
+ReadCachedRgb:
+  ARRAY_READ(hLastOk,Idx,Ok)
+  ARRAY_READ(hLastR,Idx,R)
+  ARRAY_READ(hLastG,Idx,G)
+  ARRAY_READ(hLastB,Idx,B)
+
+RgbDrawValues:
+  JR_EQ8(Ok,0,RgbDrawDashes)
+  MOVE32_F(R,DataF)
+  UI_DRAW(VALUE,FG_COLOR,28,Ypos,DataF,4,0)
+  MOVE32_F(G,DataF)
+  UI_DRAW(VALUE,FG_COLOR,76,Ypos,DataF,4,0)
+  MOVE32_F(B,DataF)
+  UI_DRAW(VALUE,FG_COLOR,124,Ypos,DataF,4,0)
+  JR(RgbRowDone)
+
+RgbDrawDashes:
+  UI_DRAW(TEXT,FG_COLOR,28,Ypos,' ---')
+  UI_DRAW(TEXT,FG_COLOR,76,Ypos,' ---')
+  UI_DRAW(TEXT,FG_COLOR,124,Ypos,' ---')
+
+RgbRowDone:
+  ADD16(Ypos,15,Ypos)
+  ADD8(Port,1,Port)
+  JR_LT8(Port,4,PortLoopR)
+
+  // Bottom hint bar
+  UI_DRAW(LINE,FG_COLOR,0,108,177,108)
+  JR_NEQ8(Hold,0,HintRgbHold)
+  UI_DRAW(TEXT,FG_COLOR,4,113,'ENTER: Hold')
+  JR(HintRgbDone)
+HintRgbHold:
+  UI_DRAW(TEXT,FG_COLOR,4,113,'HOLD  ENTER: Live')
+HintRgbDone:
+}
+
+// Format port index (0..3) as "1:".."4:"
+subcall   FormatPortLbl
+{
+  IN_8    Port
+  OUT_S   Lbl 3
+
+  DATA8   Ch
+
+  ADD8(Port,0x31,Ch)
+  WRITE8(Ch,0,Lbl)
+  WRITE8(0x3A,1,Lbl)
+  WRITE8(0,2,Lbl)
+}
