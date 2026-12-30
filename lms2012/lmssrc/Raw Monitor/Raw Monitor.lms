@@ -2,13 +2,15 @@
  * Raw Monitor - EV3 1.10X Brick App
  *
  * Simultaneous 4-port monitor for raw light/color sensor values:
- *   Page 1/3: EV3 Color REF-RAW (type 29, mode 3, 0..1023) + Min/Max on ENTER
- *   Page 2/3: EV3 Color RGB-RAW (type 29, mode 4, 0..1023) + Hold on ENTER
- *   Page 3/3: NXT Light RAW     (type  2, mode 0, 0..4095) + Min/Max on ENTER
+ *   Page 1/4: EV3 Color REF-RAW (type 29, mode 3, 0..1023) + Min/Max on ENTER
+ *   Page 2/4: EV3 Color RGB-RAW (type 29, mode 4, 0..1023) + Hold on ENTER
+ *   Page 3/4: EV3 Color HSVL    (type 29, mode 4 -> HSVL)  + Hold / Calibrate
+ *   Page 4/4: NXT Light RAW     (type  2, mode 0, 0..4095) + Min/Max on ENTER
  *
  * Controls:
  *   LEFT / RIGHT : Switch page
- *   ENTER        : Min/Max cycle (Idle -> Recording -> Frozen -> Reset) or Hold (RGB)
+ *   ENTER        : Min/Max cycle (REF/NXT), Hold (RGB/HSVL), Long-press reset cal (HSVL)
+ *   UP / DOWN    : Calibrate Min (black) / Max (white) RGB on HSVL page
  *   BACK         : Exit
  */
 
@@ -25,6 +27,10 @@ vmthread  MAIN
   DATA16  hLastG
   DATA16  hLastB
   DATA16  hLastOk
+  DATA16  hCalMin
+  DATA16  hCalMax
+  DATA8   CalFlag
+  DATA8   BitSet
   DATA8   Run
   DATA8   Page
   DATA8   State
@@ -44,8 +50,11 @@ vmthread  MAIN
   ARRAY(CREATE32,4,hLastG)
   ARRAY(CREATE32,4,hLastB)
   ARRAY(CREATE8,4,hLastOk)
+  ARRAY(CREATE32,12,hCalMin)
+  ARRAY(CREATE32,12,hCalMax)
 
   CALL(ResetStats,hMin,hMax,hLastR,hLastG,hLastB,hLastOk,State)
+  CALL(ResetCal,hCalMin,hCalMax,CalFlag)
 
   MOVE8_8(1,Run)
   MOVE8_8(0,Page)
@@ -65,7 +74,7 @@ NotBack:
   SUB8(Page,1,Page)
   JR(LeftDone)
 WrapLeft:
-  MOVE8_8(2,Page)
+  MOVE8_8(3,Page)
 LeftDone:
   CALL(ResetStats,hMin,hMax,hLastR,hLastG,hLastB,hLastOk,State)
 NotLeft:
@@ -74,7 +83,7 @@ NotLeft:
   UI_BUTTON(SHORTPRESS,RIGHT_BUTTON,Tmp)
   JR_FALSE(Tmp,NotRight)
   ADD8(Page,1,Page)
-  JR_LT8(Page,3,RightDone)
+  JR_LT8(Page,4,RightDone)
   MOVE8_8(0,Page)
 RightDone:
   CALL(ResetStats,hMin,hMax,hLastR,hLastG,hLastB,hLastOk,State)
@@ -83,8 +92,10 @@ NotRight:
   // Handle ENTER
   UI_BUTTON(SHORTPRESS,ENTER_BUTTON,Tmp)
   JR_FALSE(Tmp,NotEnter)
-  JR_NEQ8(Page,1,EnterSingleMode)
-  // RGB page: toggle Hold (0 <-> 1)
+  JR_EQ8(Page,1,EnterHoldMode)
+  JR_NEQ8(Page,2,EnterSingleMode)
+EnterHoldMode:
+  // RGB / HSVL pages: toggle Hold (0 <-> 1)
   JR_EQ8(State,0,RgbHoldOn)
   MOVE8_8(0,State)
   JR(NotEnter)
@@ -105,6 +116,25 @@ FreezeRec:
   MOVE8_8(2,State)
 NotEnter:
 
+  // HSVL page calibration controls
+  JR_NEQ8(Page,2,NotHsvlKeys)
+  UI_BUTTON(LONGPRESS,ENTER_BUTTON,Tmp)
+  JR_FALSE(Tmp,NotHsvlResetCal)
+  JR_EQ8(CalFlag,0,NotHsvlResetCal)
+  CALL(ResetCal,hCalMin,hCalMax,CalFlag)
+  MOVE8_8(0,State)
+NotHsvlResetCal:
+  UI_BUTTON(SHORTPRESS,UP_BUTTON,Tmp)
+  JR_FALSE(Tmp,NotHsvlUp)
+  CALL(CaptureCal,hCalMin,hLastR,hLastG,hLastB,hLastOk,1,BitSet)
+  OR8(CalFlag,BitSet,CalFlag)
+NotHsvlUp:
+  UI_BUTTON(SHORTPRESS,DOWN_BUTTON,Tmp)
+  JR_FALSE(Tmp,NotHsvlKeys)
+  CALL(CaptureCal,hCalMax,hLastR,hLastG,hLastB,hLastOk,2,BitSet)
+  OR8(CalFlag,BitSet,CalFlag)
+NotHsvlKeys:
+
   // Clear content area below top bar
   UI_DRAW(FILLWINDOW,BG_COLOR,TOPLINE_HEIGHT,0)
 
@@ -112,18 +142,35 @@ NotEnter:
   UI_DRAW(FILLRECT,FG_COLOR,0,11,178,13)
   JR_NEQ8(Page,0,HdrNot0)
   UI_DRAW(TEXT,BG_COLOR,4,13,'EV3 REF-RAW')
-  UI_DRAW(TEXT,BG_COLOR,134,13,'<1/3>')
+  UI_DRAW(TEXT,BG_COLOR,134,13,'<1/4>')
   CALL(DrawSinglePage,29,3,1023.0F,State,hMin,hMax)
   JR(PageDrawn)
 HdrNot0:
   JR_NEQ8(Page,1,HdrNot1)
   UI_DRAW(TEXT,BG_COLOR,4,13,'EV3 RGB-RAW')
-  UI_DRAW(TEXT,BG_COLOR,134,13,'<2/3>')
+  UI_DRAW(TEXT,BG_COLOR,134,13,'<2/4>')
   CALL(DrawRgbPage,State,hLastR,hLastG,hLastB,hLastOk)
   JR(PageDrawn)
 HdrNot1:
+  JR_NEQ8(Page,2,HdrNot2)
+  UI_DRAW(TEXT,BG_COLOR,4,13,'EV3 HSVL')
+  JR_NEQ8(CalFlag,1,CalHdrNot1)
+  UI_DRAW(TEXT,BG_COLOR,92,13,'B')
+  JR(CalHdrDone)
+CalHdrNot1:
+  JR_NEQ8(CalFlag,2,CalHdrNot2)
+  UI_DRAW(TEXT,BG_COLOR,92,13,'W')
+  JR(CalHdrDone)
+CalHdrNot2:
+  JR_NEQ8(CalFlag,3,CalHdrDone)
+  UI_DRAW(TEXT,BG_COLOR,88,13,'CAL')
+CalHdrDone:
+  UI_DRAW(TEXT,BG_COLOR,134,13,'<3/4>')
+  CALL(DrawHsvlPage,State,hLastR,hLastG,hLastB,hLastOk,hCalMin,hCalMax,CalFlag)
+  JR(PageDrawn)
+HdrNot2:
   UI_DRAW(TEXT,BG_COLOR,4,13,'NXT RAW')
-  UI_DRAW(TEXT,BG_COLOR,134,13,'<3/3>')
+  UI_DRAW(TEXT,BG_COLOR,134,13,'<4/4>')
   CALL(DrawSinglePage,2,0,4095.0F,State,hMin,hMax)
 PageDrawn:
 
@@ -384,6 +431,336 @@ RgbRowDone:
 HintRgbHold:
   UI_DRAW(TEXT,FG_COLOR,4,113,'HOLD  ENTER: Live')
 HintRgbDone:
+}
+
+// Reset HSVL RGB calibration buffers to default [0..255]
+subcall   ResetCal
+{
+  IN_16   hCalMin
+  IN_16   hCalMax
+  OUT_8   CalFlag
+
+  ARRAY(FILL,hCalMin,0)
+  ARRAY(FILL,hCalMax,255)
+  MOVE8_8(0,CalFlag)
+}
+
+// Capture last valid RGB values of all connected EV3 Color sensors into hDst
+subcall   CaptureCal
+{
+  IN_16   hDst
+  IN_16   hLastR
+  IN_16   hLastG
+  IN_16   hLastB
+  IN_16   hLastOk
+  IN_8    BitMask
+  OUT_8   BitSet
+
+  DATA8   Port
+  DATA8   Ok
+  DATA32  Idx
+  DATA32  Base
+  DATA32  Val
+
+  MOVE8_8(0,BitSet)
+  MOVE8_8(0,Port)
+
+CapLoop:
+  MOVE8_32(Port,Idx)
+  ARRAY_READ(hLastOk,Idx,Ok)
+  JR_EQ8(Ok,0,CapNext)
+  MUL32(Idx,3,Base)
+  ARRAY_READ(hLastR,Idx,Val)
+  ARRAY_WRITE(hDst,Base,Val)
+  ADD32(Base,1,Base)
+  ARRAY_READ(hLastG,Idx,Val)
+  ARRAY_WRITE(hDst,Base,Val)
+  ADD32(Base,1,Base)
+  ARRAY_READ(hLastB,Idx,Val)
+  ARRAY_WRITE(hDst,Base,Val)
+  MOVE8_8(BitMask,BitSet)
+CapNext:
+  ADD8(Port,1,Port)
+  JR_LT8(Port,4,CapLoop)
+}
+
+// Draw 4-port EV3 HSVL page (type 29, mode 4 -> normalized RGB -> HSVL)
+subcall   DrawHsvlPage
+{
+  IN_8    Hold
+  IN_16   hLastR
+  IN_16   hLastG
+  IN_16   hLastB
+  IN_16   hLastOk
+  IN_16   hCalMin
+  IN_16   hCalMax
+  IN_8    CalFlag
+
+  DATA8   Port
+  DATA8   Type
+  DATA8   Mode
+  DATA8   Busy
+  DATA8   Ok
+  DATA32  Idx
+  DATA32  Base
+  DATA32  R
+  DATA32  G
+  DATA32  B
+  DATA32  MinV
+  DATA32  MaxV
+  DATA16  Ypos
+  DATAF   NormR
+  DATAF   NormG
+  DATAF   NormB
+  DATAF   Hue
+  DATAF   Sat
+  DATAF   Val
+  DATAF   Lgt
+  DATAS   PortLbl 3
+
+  // Column headers (right-aligned with 3-digit values)
+  UI_DRAW(TEXT,FG_COLOR,4,28,'P')
+  UI_DRAW(TEXT,FG_COLOR,42,28,'H')
+  UI_DRAW(TEXT,FG_COLOR,80,28,'S')
+  UI_DRAW(TEXT,FG_COLOR,118,28,'V')
+  UI_DRAW(TEXT,FG_COLOR,156,28,'L')
+  UI_DRAW(LINE,FG_COLOR,0,40,177,40)
+
+  MOVE8_8(0,Port)
+  MOVE16_16(45,Ypos)
+
+PortLoopH:
+  CALL(FormatPortLbl,Port,PortLbl)
+  UI_DRAW(TEXT,FG_COLOR,4,Ypos,PortLbl)
+  MOVE8_32(Port,Idx)
+
+  JR_NEQ8(Hold,0,ReadCachedHsvl)
+
+  // Live reading
+  INPUT_DEVICE(GET_TYPEMODE,0,Port,Type,Mode)
+  JR_NEQ8(Type,29,HsvlPortNoSensor)
+  MOVE32_32(-1,R)
+  MOVE32_32(-1,G)
+  MOVE32_32(-1,B)
+  INPUT_TEST(0,Port,Busy)
+  JR_TRUE(Busy,HsvlReadDone)
+  INPUT_DEVICE(READY_RAW,0,Port,29,4,3,R,G,B)
+HsvlReadDone:
+  JR_LT32(R,0,HsvlPortNoSensor)
+  ARRAY_WRITE(hLastR,Idx,R)
+  ARRAY_WRITE(hLastG,Idx,G)
+  ARRAY_WRITE(hLastB,Idx,B)
+  ARRAY_WRITE(hLastOk,Idx,1)
+  MOVE8_8(1,Ok)
+  JR(HsvlCompute)
+
+HsvlPortNoSensor:
+  ARRAY_WRITE(hLastOk,Idx,0)
+  MOVE8_8(0,Ok)
+  JR(HsvlDrawValues)
+
+ReadCachedHsvl:
+  ARRAY_READ(hLastOk,Idx,Ok)
+  ARRAY_READ(hLastR,Idx,R)
+  ARRAY_READ(hLastG,Idx,G)
+  ARRAY_READ(hLastB,Idx,B)
+
+HsvlCompute:
+  JR_EQ8(Ok,0,HsvlDrawValues)
+  MUL32(Idx,3,Base)
+  ARRAY_READ(hCalMin,Base,MinV)
+  ARRAY_READ(hCalMax,Base,MaxV)
+  CALL(NormChannel,R,MinV,MaxV,NormR)
+
+  ADD32(Base,1,Base)
+  ARRAY_READ(hCalMin,Base,MinV)
+  ARRAY_READ(hCalMax,Base,MaxV)
+  CALL(NormChannel,G,MinV,MaxV,NormG)
+
+  ADD32(Base,1,Base)
+  ARRAY_READ(hCalMin,Base,MinV)
+  ARRAY_READ(hCalMax,Base,MaxV)
+  CALL(NormChannel,B,MinV,MaxV,NormB)
+
+  CALL(CalcHsvl,NormR,NormG,NormB,Hue,Sat,Val,Lgt)
+
+HsvlDrawValues:
+  JR_EQ8(Ok,0,HsvlDrawDashes)
+  UI_DRAW(VALUE,FG_COLOR,26,Ypos,Hue,3,0)
+  UI_DRAW(VALUE,FG_COLOR,64,Ypos,Sat,3,0)
+  UI_DRAW(VALUE,FG_COLOR,102,Ypos,Val,3,0)
+  UI_DRAW(VALUE,FG_COLOR,140,Ypos,Lgt,3,0)
+  JR(HsvlRowDone)
+
+HsvlDrawDashes:
+  UI_DRAW(TEXT,FG_COLOR,26,Ypos,'---')
+  UI_DRAW(TEXT,FG_COLOR,64,Ypos,'---')
+  UI_DRAW(TEXT,FG_COLOR,102,Ypos,'---')
+  UI_DRAW(TEXT,FG_COLOR,140,Ypos,'---')
+
+HsvlRowDone:
+  ADD16(Ypos,15,Ypos)
+  ADD8(Port,1,Port)
+  JR_LT8(Port,4,PortLoopH)
+
+  // Bottom hint bar
+  UI_DRAW(LINE,FG_COLOR,0,108,177,108)
+  UI_DRAW(SELECT_FONT,TINY_FONT)
+  JR_NEQ8(Hold,0,HintHsvlHold)
+  JR_NEQ8(CalFlag,0,HintHsvlLiveCal)
+  UI_DRAW(TEXT,FG_COLOR,4,114,'ENT:Hold UP:Min DN:Max')
+  JR(HintHsvlDone)
+HintHsvlLiveCal:
+  UI_DRAW(TEXT,FG_COLOR,4,114,'ENT:Hold/Rst UP:Min DN:Max')
+  JR(HintHsvlDone)
+HintHsvlHold:
+  JR_NEQ8(CalFlag,0,HintHsvlHoldCal)
+  UI_DRAW(TEXT,FG_COLOR,4,114,'HOLD ENT:Live UP:Min DN:Max')
+  JR(HintHsvlDone)
+HintHsvlHoldCal:
+  UI_DRAW(TEXT,FG_COLOR,4,114,'HOLD ENT:Live/Rst UP:Min DN:Max')
+HintHsvlDone:
+  UI_DRAW(SELECT_FONT,NORMAL_FONT)
+}
+
+// Normalize one RGB channel from [MinV..MaxV] to rounded [0..255]
+// Matches getNormalizeRgb() in THEb0nny/makecode-ev3-promrobo21/color_sensor.ts
+subcall   NormChannel
+{
+  IN_32   Raw
+  IN_32   MinV
+  IN_32   MaxV
+  OUT_F   NormF
+
+  DATA32  Lo
+  DATA32  Hi
+  DATA32  Diff
+  DATA32  Range
+  DATAF   ValF
+  DATAF   RangeF
+
+  MOVE32_32(MinV,Lo)
+  MOVE32_32(MaxV,Hi)
+  JR_GT32(Hi,Lo,NormRangeOk)
+  MOVE32_32(0,Lo)
+  MOVE32_32(255,Hi)
+NormRangeOk:
+  SUB32(Raw,Lo,Diff)
+  SUB32(Hi,Lo,Range)
+  MOVE32_F(Diff,ValF)
+  MOVE32_F(Range,RangeF)
+  MULF(ValF,255.0F,ValF)
+  DIVF(ValF,RangeF,ValF)
+  JR_GTEQF(ValF,0.0F,NormLowOk)
+  MOVEF_F(0.0F,ValF)
+NormLowOk:
+  JR_LTEQF(ValF,255.0F,NormHighOk)
+  MOVEF_F(255.0F,ValF)
+NormHighOk:
+  MATH(ROUND,ValF,NormF)
+}
+
+// Convert normalized RGB [0..255] to rounded HSVL (H:-1..360, S:-1..100, V:0..100, L:0..100)
+// Matches rgbToHsvl() in THEb0nny/makecode-ev3-promrobo21/color_sensor.ts
+subcall   CalcHsvl
+{
+  IN_F    InR
+  IN_F    InG
+  IN_F    InB
+  OUT_F   HueOut
+  OUT_F   SatOut
+  OUT_F   ValOut
+  OUT_F   LgtOut
+
+  DATAF   R
+  DATAF   G
+  DATAF   B
+  DATAF   MaxF
+  DATAF   MinF
+  DATAF   RangeF
+  DATAF   HueF
+  DATAF   SatF
+  DATAF   ValF
+  DATAF   LgtF
+  DATAF   TmpF
+  DATAF   RoundA
+  DATAF   RoundB
+
+  MOVEF_F(InR,R)
+  MOVEF_F(InG,G)
+  MOVEF_F(InB,B)
+
+  // max = max3(r, g, b)
+  MOVEF_F(R,MaxF)
+  JR_LTEQF(G,MaxF,HMaxG1)
+  MOVEF_F(G,MaxF)
+HMaxG1:
+  JR_LTEQF(B,MaxF,HMaxB1)
+  MOVEF_F(B,MaxF)
+HMaxB1:
+
+  // min = min3(r, g, b)
+  MOVEF_F(R,MinF)
+  JR_GTEQF(G,MinF,HMinG1)
+  MOVEF_F(G,MinF)
+HMinG1:
+  JR_GTEQF(B,MinF,HMinB1)
+  MOVEF_F(B,MinF)
+HMinB1:
+
+  // light = (max + min) / 5.12; val = max / 2.56
+  ADDF(MaxF,MinF,TmpF)
+  DIVF(TmpF,5.12F,LgtF)
+  DIVF(MaxF,2.56F,ValF)
+
+  // Black: round(val) == 0 && round(light) == 0 -> hue = -1, sat = -1
+  MATH(ROUND,ValF,RoundA)
+  MATH(ROUND,LgtF,RoundB)
+  JR_NEQF(RoundA,0.0F,HsvlNotBlack)
+  JR_NEQF(RoundB,0.0F,HsvlNotBlack)
+  MOVEF_F(-1.0F,HueF)
+  MOVEF_F(-1.0F,SatF)
+  JR(HsvlFinish)
+
+HsvlNotBlack:
+  SUBF(MaxF,MinF,RangeF)
+  DIVF(RangeF,MaxF,TmpF)
+  MULF(TmpF,100.0F,SatF)
+
+  // Gray/white: round(sat) == 0 -> hue = -1
+  MATH(ROUND,SatF,RoundA)
+  JR_NEQF(RoundA,0.0F,HsvlNotGray)
+  MOVEF_F(-1.0F,HueF)
+  JR(HsvlFinish)
+
+HsvlNotGray:
+  JR_NEQF(R,MaxF,HueNotR)
+  SUBF(G,B,TmpF)
+  DIVF(TmpF,RangeF,TmpF)
+  MULF(TmpF,60.0F,HueF)
+  JR_GTEQF(HueF,0.0F,HsvlFinish)
+  ADDF(HueF,360.0F,HueF)
+  JR(HsvlFinish)
+
+HueNotR:
+  JR_NEQF(G,MaxF,HueNotG)
+  SUBF(B,R,TmpF)
+  DIVF(TmpF,RangeF,TmpF)
+  MULF(TmpF,60.0F,TmpF)
+  ADDF(TmpF,120.0F,HueF)
+  JR(HsvlFinish)
+
+HueNotG:
+  SUBF(R,G,TmpF)
+  DIVF(TmpF,RangeF,TmpF)
+  MULF(TmpF,60.0F,TmpF)
+  ADDF(TmpF,240.0F,HueF)
+
+HsvlFinish:
+  MATH(ROUND,HueF,HueOut)
+  MATH(ROUND,SatF,SatOut)
+  MATH(ROUND,ValF,ValOut)
+  MATH(ROUND,LgtF,LgtOut)
 }
 
 // Format port index (0..3) as "1:".."4:"
